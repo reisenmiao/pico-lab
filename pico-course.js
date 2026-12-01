@@ -88,7 +88,7 @@
   }
   // Figures follow each track's guide, including its setup pinout at index zero.
   const circuits = {
-    arduino: ['pinout', 'arduino-led', 'arduino-button-led', 'arduino-pwm-led', 'arduino-rgb-led', 'arduino-buzzer', 'arduino-analog-input', 'arduino-servo-potentiometer', 'arduino-light-sensor', 'arduino-thermometer', 'arduino-lcd-temperature', 'arduino-intruder-alarm', 'arduino-led-strip', 'arduino-servo-lcd', 'arduino-four-button-lock', 'arduino-timer-lock'],
+    arduino: ['pinout', 'arduino-led', 'arduino-button-led', 'arduino-pwm-led', 'arduino-rgb-led', 'arduino-buzzer', 'arduino-analog-input', 'arduino-servo-potentiometer', 'arduino-light-sensor', 'arduino-thermometer', 'arduino-lcd-temperature', 'arduino-intruder-alarm', 'arduino-led-strip', 'arduino-servo-lcd', 'arduino-four-button-lock', 'arduino-timer-lock', 'arduino-battery-power', 'arduino-gearmotor'],
     python: ['pinout', 'pinout', 'arduino-button-led', 'arduino-led', 'arduino-rgb-led', 'arduino-buzzer', 'arduino-analog-input', 'arduino-servo-potentiometer', 'arduino-light-sensor', 'arduino-thermometer', 'arduino-lcd-temperature', 'arduino-intruder-alarm', 'python-led-strip'],
     piper: ['pinout', 'arduino-led', 'piper-button-led', 'piper-tilt-led', 'piper-intruder-alarm', 'arduino-light-sensor', 'piper-servo', 'piper-led-strip']
   };
@@ -171,20 +171,34 @@
       return;
     }
     const figure = circuits[track.value][chapter];
-    const src = 'assets/circuits/' + figure + '.webp';
+    const src = figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
+      : figure === 'arduino-battery-power'
+      ? 'assets/circuits/arduino-battery-breadboard.svg?v=voltage'
+      : 'assets/circuits/' + figure + '.webp';
     if (circuitImage.getAttribute('src') === src && circuitImage.dataset.lesson === track.value + chapter) return;
     circuitImage.dataset.lesson = track.value + chapter;
     circuitImage.src = src;
     const subject = chapter ? labels[chapter] : 'Raspberry Pi Pico pinout';
-    const description = figure === 'pinout' ? 'Pico GPIO pinout' : subject + ' breadboard wiring';
+    const description = figure === 'arduino-gearmotor'
+      ? 'Pico H1–H20 and C1–C20. Driver F27–F33 and E27–E33, grounds on the left. GP6 to B32, GP7 to B31, 3V3 to A28, GND to J27. Link A27–A33. Motor to J32 and J31. Charger 4.5V to J55, H55 to I28 (VIN). Diode I55 to I59, band at I59; J59 to J2 (VSYS). Charger minus to J3, I3 to J27.'
+      : figure === 'arduino-battery-power'
+      ? 'Pico USB left, charger at J45–J52. Load to J55, diode I55 to I59 (band), J59 to J2 (VSYS), charger minus to J3 (GND). Two 10 kΩ resistors: H50 to H43 and F43 to F49. Wire I43 to I10 for GP26 (pin 31).'
+      : figure === 'pinout' ? 'Pico GPIO pinout' : subject + ' breadboard wiring';
     circuitImage.alt = description;
     get('circuit-original').href = src;
-    get('circuit-original').setAttribute('aria-label', 'Open full-size ' + description);
+    get('circuit-original').setAttribute('aria-label', 'Open full-size ' + circuitImage.alt);
     get('circuit-label').textContent = chapter ? 'Circuit / Project ' + String(chapter).padStart(2, '0') : 'Circuit / Setup';
     get('circuit-title').textContent = subject;
-    const onboard = track.value === 'python' && chapter === 1;
-    get('circuit-note').hidden = !onboard;
-    get('circuit-note').textContent = onboard ? 'The sketch drives the onboard LED on GP25. Connect the Pico by USB.' : '';
+    let note = '';
+    if (figure === 'arduino-gearmotor') {
+      note = 'Click the wiring diagram to enlarge it. Mount the driver component-side up with its GND pair in column 27. Power the Adafruit 6092 by USB-C. Its 4.5V terminal feeds both VIN and the diode to Pico VSYS. Leave the LiPo disconnected. With the two motor tabs facing you, connect the left tab to J32 (AOUT1) and the right to J31 (AOUT2). Swapping the wires reverses rotation. Leave the shaft clear for the half-second test.';
+    } else if (figure === 'arduino-battery-power') {
+      note = 'Unplug the battery and both USB cables before wiring. Hole numbers assume the Pico starts in column 1 and the charger header in J45. For an off-board charger, wire its BAT and G pads to columns 50 and 49 on the F–J side. Keep the servo and LCD 5 V rail separate. The second guide page explains the console reading.';
+    } else if (track.value === 'python' && chapter === 1) {
+      note = 'The sketch drives the onboard LED on GP25. Connect the Pico by USB.';
+    }
+    get('circuit-note').textContent = note;
+    get('circuit-note').hidden = !note;
     turnPage(circuitImage, 1);
   }
   let guideDirection = 1;
@@ -644,7 +658,7 @@
     data = window.picoCatalog[track.value];
     base = 'assets/' + track.value + '/';
     labels = ['Introduction & setup', ...(track.value === 'piper' ? piper : names)];
-    if (track.value === 'arduino') labels.push('Servo angle on the LCD', 'Four-button phone lock', 'Timer phone lock');
+    if (track.value === 'arduino') labels.push('Servo angle on the LCD', 'Four-button phone lock', 'Timer phone lock', 'Power the Pico from a battery', 'Run a DC gearmotor');
     nav.replaceChildren(); lesson.replaceChildren();
     labels.forEach((name,i) => {
       const number = String(i).padStart(2,'0');
@@ -760,6 +774,17 @@
   if (project && /^[1-9]\d*$/.test(project) && window.picoCatalog.arduino.starts[Number(project) - 1]) {
     track.value = 'arduino';
     savedPage = window.picoCatalog.arduino.starts[Number(project) - 1];
+    if (['16', '17'].includes(project) && url.searchParams.get('sheet') === 'motor') {
+      savedPage = window.picoCatalog.arduino.starts[16];
+      openSheets.clear();
+      openSheets.add(circuitControl);
+      openSheets.add(exampleControl);
+      url.searchParams.delete('sheet');
+    } else if (url.searchParams.get('sheet') === 'circuit') {
+      openSheets.clear();
+      openSheets.add(circuitControl);
+      url.searchParams.delete('sheet');
+    }
     url.searchParams.delete('project');
     history.replaceState(null, '', url);
   }
