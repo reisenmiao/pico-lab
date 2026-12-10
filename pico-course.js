@@ -10,17 +10,7 @@
   const exampleGrip = exampleControl.querySelector('.view-grip');
   const circuitPane = get('circuit-pane'), circuitControl = get('circuit-control');
   const circuitImage = get('circuit-image');
-  const boardSelect = get('timer-board');
   const timerProject = () => track.value === 'arduino' && chapter === 15;
-  const earlierCarrier = () => timerProject() && boardSelect.value === 'carrier';
-  function boardFiles(files) {
-    if (!timerProject()) return files;
-    const r2 = boardSelect.value === 'r2';
-    return files.filter(file => {
-      const filename = typeof file === 'string' ? file : file.file;
-      return filename.includes('_R2') === r2;
-    });
-  }
   const viewButtons = exampleControl.parentElement;
   const pcbControl = get('pcb-control'), pcbPane = get('pcb-pane');
   const sweepControl = get('sweep-control');
@@ -208,9 +198,8 @@
       circuitImage.dataset.lesson = '';
       return;
     }
-    const figure = earlierCarrier() ? 'arduino-timer-lock-carrier' : circuits[track.value][chapter];
+    const figure = circuits[track.value][chapter];
     const src = figure === 'arduino-timer-lock' ? 'assets/circuits/project-15-r2-breadboard.svg'
-      : figure === 'arduino-timer-lock-carrier' ? 'assets/circuits/arduino-timer-lock.webp'
       : figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
       : figure === 'arduino-battery-power'
       ? 'assets/circuits/arduino-battery-breadboard.svg?v=voltage'
@@ -234,8 +223,6 @@
     let note = '';
     if (figure === 'arduino-timer-lock') {
       note = 'Place the Pico across the center gap with USB at the left. Fit the four buttons across the gap to its right. Click the diagram for the labeled holes. Open the PCB sheet for the R2 perfboard placement and solder-side wiring.';
-    } else if (figure === 'arduino-timer-lock-carrier') {
-      note = 'Earlier carrier wiring: B1–B4 use GP2–GP5, LCD SDA and SCL use GP0 and GP1, and the servo uses GP16.';
     } else if (figure === 'arduino-gearmotor') {
       note = 'Click the wiring diagram to enlarge it. Mount the driver component-side up with its GND pair in column 27. Power the Adafruit 6092 by USB-C. Its 4.5V terminal feeds both VIN and the diode to Pico VSYS. Leave the LiPo disconnected. With the two motor tabs facing you, connect the left tab to J32 (AOUT1) and the right to J31 (AOUT2). Swapping the wires reverses rotation. Leave the shaft clear for the half-second test.';
     } else if (figure === 'arduino-battery-power') {
@@ -657,7 +644,7 @@
     displayExample(file);
     displaySweep(sweep);
     displayTest(test);
-    const imagePath = base + (earlierCarrier() ? 'p119-carrier.webp' : 'p' + page + '.webp');
+    const imagePath = base + 'p' + page + '.webp';
     const kit = isKitLesson();
     const manual = manuals[track.value];
     sheet.hidden = kit;
@@ -693,12 +680,11 @@
         get('kicker').append(number);
       }
       updateRunningChapter();
-      boardSelect.hidden = !timerProject();
-      const chapterFiles = boardFiles(data.examples[chapter] || []);
+      const chapterFiles = data.examples[chapter] || [];
       sweepExample = chapterFiles.find(file => file.file === 'Project_7_SG90_Sweep.ino');
       testExample = chapterFiles.find(file => file.file === 'Project_15_Timer_Phone_Lock_R2_Test.ino');
       testControl.hidden = !testExample;
-      modelControl.hidden = pcbControl.hidden = !timerProject() || earlierCarrier();
+      modelControl.hidden = pcbControl.hidden = !timerProject();
       sweepControl.hidden = !sweepExample;
       originalName.hidden = !sweepExample;
       examples = chapterFiles.filter(file => file !== sweepExample && file !== testExample);
@@ -711,7 +697,7 @@
       exampleGrip.setAttribute('aria-label', 'Move ' + exampleButton.textContent.toLowerCase() + ' pane');
     }
     get('downloads').replaceChildren();
-    const supplement = earlierCarrier() ? 'Project_15_Timer_Phone_Lock_Carrier.pdf' : data.guides?.[chapter];
+    const supplement = data.guides?.[chapter];
     if (supplement) download('Open chapter guide (PDF)', supplement);
     else if (manuals[track.value]) {
       const link = document.createElement('a');
@@ -719,18 +705,17 @@
       link.textContent = 'Open kit manual (PDF)'; link.target = '_blank'; link.rel = 'noopener';
       get('downloads').append(link);
     }
-    for (const f of [...boardFiles(data.examples[chapter] || []), ...data.resources]) download(f.name, f.file, timerProject() ? f.file : f.name);
-    for (const file of boardFiles(data.firmware?.[chapter] || [])) {
+    for (const f of [...(data.examples[chapter] || []), ...data.resources]) download(f.name, f.file, timerProject() ? f.file : f.name);
+    for (const file of data.firmware?.[chapter] || []) {
       let label = 'Download starter sketch (UF2)';
       if (timerProject()) {
-        label = earlierCarrier() ? 'Download earlier carrier firmware (UF2)'
-          : file.endsWith('_Test.uf2') ? 'Download R2 test firmware (UF2)' : 'Download R2 standard firmware (UF2)';
+        label = file.endsWith('_Test.uf2') ? 'Download R2 test firmware (UF2)' : 'Download R2 standard firmware (UF2)';
       }
       download(label, file, file);
     }
     render();
     try {
-      localStorage.setItem(readingPositionKey, JSON.stringify({ track: track.value, page, timerBoard: boardSelect.value }));
+      localStorage.setItem(readingPositionKey, JSON.stringify({ track: track.value, page }));
     } catch { /* Reading still works when browser storage is unavailable. */ }
   }
   function selectLesson(i) { showPage(i ? data.starts[i - 1] : 1, true); }
@@ -839,7 +824,6 @@
       moveView(source, visible[visible.indexOf(source) + step]);
     });
   }
-  boardSelect.onchange = () => showPage(page, true);
   material.onchange = render;
   track.onchange = () => showTrack(); lesson.onchange = () => selectLesson(Number(lesson.value));
   restoreLayout();
@@ -848,7 +832,6 @@
     const saved = JSON.parse(localStorage.getItem(readingPositionKey));
     if (saved && [...track.options].some(option => option.value === saved.track)) {
       track.value = saved.track;
-      if (saved.timerBoard === 'carrier') boardSelect.value = 'carrier';
       savedPage = saved.page;
     }
   } catch { /* Use the starting lesson when no saved position can be read. */ }
@@ -857,10 +840,7 @@
   if (project && /^[1-9]\d*$/.test(project) && window.picoCatalog.arduino.starts[Number(project) - 1]) {
     track.value = 'arduino';
     savedPage = window.picoCatalog.arduino.starts[Number(project) - 1];
-    if (project === '15') {
-      boardSelect.value = url.searchParams.get('board') === 'carrier' ? 'carrier' : 'r2';
-      url.searchParams.delete('board');
-    }
+    if (project === '15') url.searchParams.delete('board');
     if (['16', '17'].includes(project) && url.searchParams.get('sheet') === 'motor') {
       savedPage = window.picoCatalog.arduino.starts[16];
       openSheets.clear();
@@ -872,7 +852,6 @@
       openSheets.add(circuitControl);
       url.searchParams.delete('sheet');
     } else if (project === '15' && ['pcb', 'test', '3d-pcb'].includes(url.searchParams.get('sheet'))) {
-      boardSelect.value = 'r2';
       openSheets.clear();
       const requestedSheet = { pcb: pcbControl, test: testControl, '3d-pcb': modelControl };
       openSheets.add(requestedSheet[url.searchParams.get('sheet')]);
