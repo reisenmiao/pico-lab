@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=running-chapter">
-<script defer src="pico-catalog.js?v=charger-motor"></script><script defer src="pico-course.js?v=charger-motor"></script>
+<link rel="stylesheet" href="pico-course.css?v=course-15r2">
+<script defer src="pico-catalog.js?v=course-15r2"></script><script defer src="pico-course.js?v=course-15r2"></script>
 <style>
 [hidden]{display:none!important}
 .public-guide{align-self:center;padding:clamp(18px,6cqw,48px);line-height:1.5}.public-guide h2{margin:.3em 0}.public-guide a,.kit-files a{color:#17664e}.public-guide button{display:block;margin-top:1.2em}
@@ -42,11 +42,27 @@
         <button id="show-circuit" type="button" aria-pressed="false" aria-controls="circuit-pane">Circuit</button>
         <button class="view-grip" type="button" aria-label="Move circuit pane" aria-controls="circuit-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
       </div>
+      <div class="lesson-view" id="pcb-control" hidden>
+        <button id="show-pcb" type="button" aria-pressed="false" aria-controls="pcb-pane">PCB</button>
+        <button class="view-grip" type="button" aria-label="Move PCB pane" aria-controls="pcb-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
+      </div>
+      <div class="lesson-view" id="model-control" hidden>
+        <button id="show-model" type="button" aria-pressed="false" aria-controls="model-pane">3D PCB</button>
+        <button class="view-grip" type="button" aria-label="Move 3D PCB sheet" aria-controls="model-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
+      </div>
       <div class="lesson-view" id="sweep-control" hidden>
         <button id="show-sweep" type="button" aria-pressed="false" aria-controls="sweep-pane">SG90 sweep</button>
         <button class="view-grip" type="button" aria-label="Move SG90 sweep sheet" aria-controls="sweep-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
       </div>
+      <div class="lesson-view" id="test-control" hidden>
+        <button id="show-test" type="button" aria-pressed="false" aria-controls="test-pane">Test code</button>
+        <button class="view-grip" type="button" aria-label="Move test code sheet" aria-controls="test-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
+      </div>
     </div>
+    <select id="timer-board" aria-label="Project 15 board" hidden>
+      <option value="r2">R2 perfboard</option>
+      <option value="carrier">Earlier two-layer carrier</option>
+    </select>
     <select id="material" aria-label="Project source file" hidden></select>
   </div>
 </header>
@@ -98,6 +114,20 @@
         </div>
       </footer>
     </div>
+  </section>
+  <section class="viewer-pane" id="pcb-pane" aria-label="Example PCB layout" hidden>
+    <figure class="viewer-paper circuit-paper">
+      <figcaption><small>PCB / Project 15</small><strong>R2 component placement</strong></figcaption>
+      <a href="assets/circuits/project-15-r2-top.svg" target="_blank" rel="noopener" aria-label="Open full-size example PCB layout"><img src="assets/circuits/project-15-r2-top.svg" alt="R2 perfboard, USB left. U1 is the Pico, J1 is the LCD, J2 is the servo, and B1 through B4 run from left to right."></a>
+      <p>Component side · Red rings mark pin 1. J1 occupies J23–J26 and J2 occupies I47–I49. B1–B4 use GP12–GP15 with internal pull-ups. <a href="assets/circuits/project-15-r2-bottom.svg" target="_blank" rel="noopener">View solder-side wiring</a>. <a href="assets/circuits/Pico-Drawer-Perfboard-Build-Pack.zip" download>Download the hole coordinates, wire list and drill template</a>.</p>
+    </figure>
+  </section>
+  <section class="viewer-pane" id="model-pane" aria-label="3D PCB assembly" hidden>
+    <figure class="viewer-paper circuit-paper model-paper">
+      <figcaption><small>3D PCB / Project 15</small><strong>R2 hand-wired perfboard</strong></figcaption>
+      <model-viewer id="pcb-assembly" camera-controls camera-orbit="22deg 43deg auto" interaction-prompt="none" touch-action="pan-y" alt="R2 perfboard with the Pico, four switches, J1 LCD and J2 servo headers, and point-to-point solder wiring"></model-viewer>
+      <p><span id="model-help" role="status">Drag to rotate. Scroll or pinch to zoom.</span> <a id="model-file" href="assets/circuits/project-15-r2.glb" download>Download GLB</a></p>
+    </figure>
   </section>
   <section class="viewer-pane" id="circuit-pane" aria-label="Chapter circuit" hidden>
     <figure class="viewer-paper circuit-paper">

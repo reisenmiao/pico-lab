@@ -10,16 +10,51 @@
   const exampleGrip = exampleControl.querySelector('.view-grip');
   const circuitPane = get('circuit-pane'), circuitControl = get('circuit-control');
   const circuitImage = get('circuit-image');
-  const viewButtons = exampleControl.parentElement;
-  const sweepControl = get('sweep-control');
-  const sweepPane = examplePane.cloneNode(true);
-  sweepPane.id = 'sweep-pane';
-  sweepPane.setAttribute('aria-label', 'SG90 sweep code');
-  for (const node of sweepPane.querySelectorAll('[id]')) node.id = 'sweep-' + node.id;
-  for (const node of sweepPane.querySelectorAll('[aria-controls]')) {
-    node.setAttribute('aria-controls', 'sweep-' + node.getAttribute('aria-controls'));
+  const boardSelect = get('timer-board');
+  const timerProject = () => track.value === 'arduino' && chapter === 15;
+  const earlierCarrier = () => timerProject() && boardSelect.value === 'carrier';
+  function boardFiles(files) {
+    if (!timerProject()) return files;
+    const r2 = boardSelect.value === 'r2';
+    return files.filter(file => {
+      const filename = typeof file === 'string' ? file : file.file;
+      return filename.includes('_R2') === r2;
+    });
   }
-  examplePane.after(sweepPane);
+  const viewButtons = exampleControl.parentElement;
+  const pcbControl = get('pcb-control'), pcbPane = get('pcb-pane');
+  const sweepControl = get('sweep-control');
+  const testControl = get('test-control');
+  const modelControl = get('model-control'), modelPane = get('model-pane');
+  const assembly = get('pcb-assembly');
+  let modelLibrary;
+  function loadAssembly() {
+    if (modelLibrary) return;
+    const help = get('model-help');
+    help.textContent = 'Loading model…';
+    modelLibrary = import('./assets/model-viewer/model-viewer-4.0.0.min.js');
+    modelLibrary.then(() => {
+      assembly.src = get('model-file').getAttribute('href');
+    }).catch(() => {
+      modelLibrary = undefined;
+      help.textContent = 'Viewer unavailable. Reopen this sheet to retry or download the model.';
+    });
+  }
+  assembly.addEventListener('load', () => { get('model-help').textContent = 'Drag to rotate. Scroll or pinch to zoom.'; });
+  assembly.addEventListener('error', () => { get('model-help').textContent = '3D preview unavailable. Download the model to open it locally.'; });
+  function cloneCodePane(prefix, label) {
+    const pane = examplePane.cloneNode(true);
+    pane.id = prefix + '-pane';
+    pane.setAttribute('aria-label', label);
+    for (const node of pane.querySelectorAll('[id]')) node.id = prefix + '-' + node.id;
+    for (const node of pane.querySelectorAll('[aria-controls]')) {
+      node.setAttribute('aria-controls', prefix + '-' + node.getAttribute('aria-controls'));
+    }
+    examplePane.after(pane);
+    return pane;
+  }
+  const sweepPane = cloneCodePane('sweep', 'SG90 sweep code');
+  const testPane = cloneCodePane('test', 'Test code: triple-press Start to unlock');
   const originalName = document.createElement('span');
   originalName.className = 'sheet-name';
   originalName.textContent = 'Potentiometer';
@@ -29,7 +64,10 @@
   sweepName.textContent = 'SG90 sweep';
   get('sketch-tools').prepend(originalName);
   get('sweep-sketch-tools').prepend(sweepName);
-  const viewControls = [exampleControl, guideControl, circuitControl, sweepControl];
+  const testName = sweepName.cloneNode(true);
+  testName.textContent = 'Test · triple-press Start';
+  get('test-sketch-tools').prepend(testName);
+  const viewControls = [exampleControl, guideControl, circuitControl, sweepControl, pcbControl, testControl, modelControl];
   const paneFor = control => get(control.firstElementChild.getAttribute('aria-controls'));
   const viewer = examplePane.parentElement;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -40,15 +78,16 @@
   });
   const names = ['Hello, LED!', 'Button-controlled LED', 'LED brightness with PWM', 'RGB LED', 'Custom buzzer tones', 'Analog input', 'Servo control with a potentiometer', 'Light-sensitive LED', 'Thermometer', 'LCD temperature display', 'Intruder alarm', 'RGB LED strip'];
   const piper = [names[0], names[1], 'Tilt switch and LED', names[10], names[7], 'Servo', names[11]];
-  let data, base, labels, page, chapter, examples, sweepExample;
+  let data, base, labels, page, chapter, examples, sweepExample, testExample;
   let installedSource = '', runtimePresent = false;
   try { installedSource = sessionStorage.getItem('pico-course:installed-sketch') || ''; } catch {}
+  if (installedSource === 'Project_16_Gearmotor_Test.ino') installedSource = 'Project_17_Gearmotor_Test.ino';
   function updateRunningChapter() {
     const running = runtimePresent && track.value === 'arduino' && installedSource
       ? Object.keys(data.examples).find(key => data.examples[key].some(file => file.file === installedSource))
       : undefined;
-    for (const [i, button] of [...nav.children].entries()) {
-      button.classList.toggle('running-chapter', String(i) === running);
+    for (const button of nav.children) {
+      button.classList.toggle('running-chapter', button.value === running);
     }
     get('chapter-number')?.classList.toggle('running-chapter', String(chapter) === running);
   }
@@ -71,14 +110,14 @@
     try { localStorage.setItem(layoutKey, JSON.stringify(sheets)); } catch { /* Keep the layout for this session. */ }
   }
   function restoreLayout() {
-    let order = [guideControl, exampleControl, circuitControl, sweepControl];
+    let order = [guideControl, exampleControl, circuitControl, sweepControl, pcbControl, testControl, modelControl];
     try {
       const sheets = JSON.parse(localStorage.getItem(layoutKey));
-      if (Array.isArray(sheets) && (sheets.length === viewControls.length || (sheets.length === 3 && sheets.every(sheet => sheet?.id !== sweepControl.id))) &&
+      if (Array.isArray(sheets) && [guideControl, exampleControl, circuitControl].every(control => sheets.some(sheet => sheet?.id === control.id)) &&
           sheets.every(sheet => sheet && typeof sheet.open === 'boolean' && viewControls.some(control => control.id === sheet.id)) &&
           new Set(sheets.map(sheet => sheet.id)).size === sheets.length && sheets.some(sheet => sheet.open)) {
         order = sheets.map(sheet => get(sheet.id));
-        if (!order.includes(sweepControl)) order.push(sweepControl);
+        for (const control of viewControls) if (!order.includes(control)) order.push(control);
         openSheets.clear();
         sheets.forEach((sheet, i) => { if (sheet.open) openSheets.add(order[i]); });
       }
@@ -92,7 +131,6 @@
     python: ['pinout', 'pinout', 'arduino-button-led', 'arduino-led', 'arduino-rgb-led', 'arduino-buzzer', 'arduino-analog-input', 'arduino-servo-potentiometer', 'arduino-light-sensor', 'arduino-thermometer', 'arduino-lcd-temperature', 'arduino-intruder-alarm', 'python-led-strip'],
     piper: ['pinout', 'arduino-led', 'piper-button-led', 'piper-tilt-led', 'piper-intruder-alarm', 'arduino-light-sensor', 'piper-servo', 'piper-led-strip']
   };
-
   const kitManifest = {"arduino": {"1": [["Project_1_Hello_LED.ino", "Project_1_Hello_LED.ino"]], "10": [["Project_10_LCD1602_Show_Temperature.ino", "Project_10_LCD1602_Show_Temperature.ino"]], "11": [["Project_11_Intruder_Alarm.ino", "Project_11_Intruder_Alarm.ino"]], "12": [["Project_12_RGB_LED_Strip.ino", "Project_12_RGB_LED_Strip.ino"]], "2": [["Project_2_Button_Control_LED.ino", "Project_2_Button_Control_LED.ino"]], "3": [["Project_3_PWM_Control_LED.ino", "Project_3_PWM_Control_LED.ino"]], "4": [["Project_4_RGB_LED.ino", "Project_4_RGB_LED.ino"]], "5": [["Project_5_Custom_Tone.ino", "Project_5_Custom_Tone.ino"]], "6": [["Project_6_Analog_Input.ino", "Project_6_Analog_Input.ino"]], "7": [["Project_7_Potentiometer_Control_Servo.ino", "Project_7_Potentiometer_Control_Servo.ino"]], "8": [["Project_8_Photoresistor_Control_LED.ino", "Project_8_Photoresistor_Control_LED.ino"]], "9": [["Project_9_Thermometer.ino", "Project_9_Thermometer.ino"]]}, "python": {"1": [["Hello_Led.py", "Hello_Led.py"]], "10": [["LCD1602.py", "LCD1602.py"], ["LCD1602_Show_Temperature.py", "LCD1602_Show_Temperature.py"]], "11": [["Intruder_Alarm.py", "Intruder_Alarm.py"]], "12": [["RGB LED Strip.py", "RGB_LED_Strip.py"], ["ws2812.py", "ws2812.py"]], "2": [["Button_Control_LED.py", "Button_Control_LED.py"]], "3": [["PWM_Control_LED.py", "PWM_Control_LED.py"]], "4": [["RGB_LED.py", "RGB_LED.py"]], "5": [["Buzzer_Tone.py", "Buzzer_Tone.py"]], "6": [["Analog_Input.py", "Analog_Input.py"]], "7": [["Potentiometer Control Servo.py", "Potentiometer_Control_Servo.py"]], "8": [["Photoresistor_Control_LED.py", "Photoresistor_Control_LED.py"]], "9": [["Thermometer.py", "Thermometer.py"]]}, "piper": {"1": [["Hello LED.png", "Hello_LED.png"]], "2": [["Button_Control_LED.png", "Button_Control_LED.png"]], "3": [["Tilt_Switch_Control_LED.png", "Tilt_Switch_Control_LED.png"]], "4": [["Intruder_Alarm.png", "Intruder_Alarm.png"]], "5": [["Photoresistor_Control_LED.png", "Photoresistor_Control_LED.png"]], "6": [["Servo.png", "Servo.png"]], "7": [["RGB_LED_Strip.png", "RGB_LED_Strip.png"]]}};
   const manualNames = {"arduino": "Arduino IDE--Raspberry Pi Pico Starter Kit.pdf", "python": "MicroPython--Raspberry Pi Pico Starter Kit.pdf", "piper": "Piper Make--Raspberry Pi Pico Starter Kit.pdf"};
   const manuals = {};
@@ -170,8 +208,10 @@
       circuitImage.dataset.lesson = '';
       return;
     }
-    const figure = circuits[track.value][chapter];
-    const src = figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
+    const figure = earlierCarrier() ? 'arduino-timer-lock-carrier' : circuits[track.value][chapter];
+    const src = figure === 'arduino-timer-lock' ? 'assets/circuits/project-15-r2-breadboard.svg'
+      : figure === 'arduino-timer-lock-carrier' ? 'assets/circuits/arduino-timer-lock.webp'
+      : figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
       : figure === 'arduino-battery-power'
       ? 'assets/circuits/arduino-battery-breadboard.svg?v=voltage'
       : 'assets/circuits/' + figure + '.webp';
@@ -179,7 +219,9 @@
     circuitImage.dataset.lesson = track.value + chapter;
     circuitImage.src = src;
     const subject = chapter ? labels[chapter] : 'Raspberry Pi Pico pinout';
-    const description = figure === 'arduino-gearmotor'
+    const description = figure === 'arduino-timer-lock'
+      ? 'Breadboard with Pico USB left. B1–B4 use GP12–GP15. LCD SDA uses GP16 and SCL uses GP17. SG90 signal uses GP18.'
+      : figure === 'arduino-gearmotor'
       ? 'Pico H1–H20 and C1–C20. Driver F27–F33 and E27–E33, grounds on the left. GP6 to B32, GP7 to B31, 3V3 to A28, GND to J27. Link A27–A33. Motor to J32 and J31. Charger 4.5V to J55, H55 to I28 (VIN). Diode I55 to I59, band at I59; J59 to J2 (VSYS). Charger minus to J3, I3 to J27.'
       : figure === 'arduino-battery-power'
       ? 'Pico USB left, charger at J45–J52. Load to J55, diode I55 to I59 (band), J59 to J2 (VSYS), charger minus to J3 (GND). Two 10 kΩ resistors: H50 to H43 and F43 to F49. Wire I43 to I10 for GP26 (pin 31).'
@@ -188,9 +230,13 @@
     get('circuit-original').href = src;
     get('circuit-original').setAttribute('aria-label', 'Open full-size ' + circuitImage.alt);
     get('circuit-label').textContent = chapter ? 'Circuit / Project ' + String(chapter).padStart(2, '0') : 'Circuit / Setup';
-    get('circuit-title').textContent = subject;
+    get('circuit-title').textContent = figure === 'arduino-timer-lock' ? 'Timer phone lock on a breadboard' : subject;
     let note = '';
-    if (figure === 'arduino-gearmotor') {
+    if (figure === 'arduino-timer-lock') {
+      note = 'Place the Pico across the center gap with USB at the left. Fit the four buttons across the gap to its right. Click the diagram for the labeled holes. Open the PCB sheet for the R2 perfboard placement and solder-side wiring.';
+    } else if (figure === 'arduino-timer-lock-carrier') {
+      note = 'Earlier carrier wiring: B1–B4 use GP2–GP5, LCD SDA and SCL use GP0 and GP1, and the servo uses GP16.';
+    } else if (figure === 'arduino-gearmotor') {
       note = 'Click the wiring diagram to enlarge it. Mount the driver component-side up with its GND pair in column 27. Power the Adafruit 6092 by USB-C. Its 4.5V terminal feeds both VIN and the diode to Pico VSYS. Leave the LiPo disconnected. With the two motor tabs facing you, connect the left tab to J32 (AOUT1) and the right to J31 (AOUT2). Swapping the wires reverses rotation. Leave the shaft clear for the half-second test.';
     } else if (figure === 'arduino-battery-power') {
       note = 'Unplug the battery and both USB cables before wiring. Hole numbers assume the Pico starts in column 1 and the charger header in J45. For an off-board charger, wire its BAT and G pads to columns 50 and 49 on the F–J side. Keep the servo and LCD 5 V rail separate. The second guide page explains the console reading.';
@@ -258,6 +304,14 @@
     const board = viewer.getBoundingClientRect();
     const copy = paper.cloneNode(true);
     copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
+    const modelCopy = copy.querySelector('model-viewer');
+    if (modelCopy) {
+      const snapshot = document.createElement('img');
+      snapshot.className = 'model-snapshot';
+      snapshot.alt = '';
+      if (assembly.loaded) snapshot.src = assembly.toDataURL();
+      modelCopy.replaceWith(snapshot);
+    }
     copy.inert = true;
     copy.setAttribute('aria-hidden', 'true');
     copy.classList.add('departing-paper');
@@ -497,7 +551,13 @@
         if (isCode) {
           let draft = drafts.get(fileKey);
           if (draft === undefined) {
-            try { draft = localStorage.getItem(fileKey); } catch { /* Use the session copy. */ }
+            try {
+              draft = localStorage.getItem(fileKey);
+              if (draft === null && file.file === 'Project_17_Gearmotor_Test.ino') {
+                draft = localStorage.getItem('pico-course:draft:arduino/Project_16_Gearmotor_Test.ino');
+                if (draft !== null) localStorage.setItem(fileKey, draft);
+              }
+            } catch { /* Use the session copy. */ }
           }
           editor.value = draft ?? file.code;
         }
@@ -557,12 +617,16 @@
   }
   const displayExample = createCodeSheet(examplePane, '');
   const displaySweep = createCodeSheet(sweepPane, 'sweep-');
+  const displayTest = createCodeSheet(testPane, 'test-');
   function render() {
     const file = openSheets.has(exampleControl) ? examples[Number(material.value)] : undefined;
     const sweep = openSheets.has(sweepControl) ? sweepExample : undefined;
+    const test = openSheets.has(testControl) ? testExample : undefined;
     const showCircuit = openSheets.has(circuitControl);
-    const guideVisible = openSheets.has(guideControl) || (!file && !sweep && !showCircuit);
-    const visibility = [!!file, guideVisible, showCircuit, !!sweep];
+    const showPcb = !pcbControl.hidden && openSheets.has(pcbControl);
+    const showModel = !modelControl.hidden && openSheets.has(modelControl);
+    const guideVisible = openSheets.has(guideControl) || (!file && !sweep && !showCircuit && !showPcb && !test && !showModel);
+    const visibility = [!!file, guideVisible, showCircuit, !!sweep, showPcb, !!test, showModel];
     const layoutChanged = papers.some((paper, i) => paper.parentElement.hidden === visibility[i]);
     if (layoutChanged) {
       setLayers([...viewButtons.children].filter(control =>
@@ -575,7 +639,11 @@
     examplePane.hidden = !file;
     guidePane.hidden = !guideVisible;
     circuitPane.hidden = !showCircuit;
+    testPane.hidden = !test;
     sweepPane.hidden = !sweep;
+    pcbPane.hidden = !showPcb;
+    modelPane.hidden = !showModel;
+    if (showModel) loadAssembly();
     if (showCircuit) showCircuitFigure();
     const visibleCount = visibility.filter(Boolean).length;
     viewer.style.setProperty('--visible-panes', visibleCount);
@@ -588,7 +656,8 @@
     material.hidden = !file || examples.length < 2;
     displayExample(file);
     displaySweep(sweep);
-    const imagePath = base + 'p' + page + '.webp';
+    displayTest(test);
+    const imagePath = base + (earlierCarrier() ? 'p119-carrier.webp' : 'p' + page + '.webp');
     const kit = isKitLesson();
     const manual = manuals[track.value];
     sheet.hidden = kit;
@@ -600,8 +669,8 @@
     if (guideVisible) {
       sheet.alt = labels[chapter] + ', guide page ' + page;
       // Keep the source open to the same lesson while reading its guide.
-      const first = (file || sweep || showCircuit) && chapter ? data.starts[chapter - 1] : 1;
-      const last = (file || sweep || showCircuit) && chapter < data.starts.length ? data.starts[chapter] - 1 : data.pages;
+      const first = (file || sweep || showCircuit || showPcb || test || showModel) && chapter ? data.starts[chapter - 1] : 1;
+      const last = (file || sweep || showCircuit || showPcb || test || showModel) && chapter < data.starts.length ? data.starts[chapter] - 1 : data.pages;
       guidePrevious.disabled = page <= first;
       guideNext.disabled = page >= last;
     }
@@ -614,7 +683,7 @@
     if (newLesson || nextChapter !== chapter) {
       chapter = nextChapter;
       lesson.value = String(chapter);
-      [...nav.children].forEach((b,i) => b.setAttribute('aria-current', String(i === chapter)));
+      for (const button of nav.children) button.setAttribute('aria-current', String(button.value === lesson.value));
       get('title').textContent = labels[chapter];
       get('kicker').textContent = track.selectedOptions[0].text + (chapter ? ' / Project ' : ' / Getting started');
       if (chapter) {
@@ -624,11 +693,15 @@
         get('kicker').append(number);
       }
       updateRunningChapter();
-      const chapterFiles = data.examples[chapter] || [];
+      boardSelect.hidden = !timerProject();
+      const chapterFiles = boardFiles(data.examples[chapter] || []);
       sweepExample = chapterFiles.find(file => file.file === 'Project_7_SG90_Sweep.ino');
+      testExample = chapterFiles.find(file => file.file === 'Project_15_Timer_Phone_Lock_R2_Test.ino');
+      testControl.hidden = !testExample;
+      modelControl.hidden = pcbControl.hidden = !timerProject() || earlierCarrier();
       sweepControl.hidden = !sweepExample;
       originalName.hidden = !sweepExample;
-      examples = chapterFiles.filter(file => file !== sweepExample);
+      examples = chapterFiles.filter(file => file !== sweepExample && file !== testExample);
       material.replaceChildren(...examples.map((file, i) => new Option(file.name, String(i))));
       // The LCD project also includes a driver module. Open the runnable script first.
       const mainFile = examples.findIndex(file => file.name === 'LCD1602_Show_Temperature.py');
@@ -638,7 +711,7 @@
       exampleGrip.setAttribute('aria-label', 'Move ' + exampleButton.textContent.toLowerCase() + ' pane');
     }
     get('downloads').replaceChildren();
-    const supplement = data.guides?.[chapter];
+    const supplement = earlierCarrier() ? 'Project_15_Timer_Phone_Lock_Carrier.pdf' : data.guides?.[chapter];
     if (supplement) download('Open chapter guide (PDF)', supplement);
     else if (manuals[track.value]) {
       const link = document.createElement('a');
@@ -646,11 +719,18 @@
       link.textContent = 'Open kit manual (PDF)'; link.target = '_blank'; link.rel = 'noopener';
       get('downloads').append(link);
     }
-    for (const f of [...(data.examples[chapter] || []), ...data.resources]) download(f.name,f.file,f.name);
-    for (const file of data.firmware?.[chapter] || []) download('Download starter sketch (UF2)', file, file);
+    for (const f of [...boardFiles(data.examples[chapter] || []), ...data.resources]) download(f.name, f.file, timerProject() ? f.file : f.name);
+    for (const file of boardFiles(data.firmware?.[chapter] || [])) {
+      let label = 'Download starter sketch (UF2)';
+      if (timerProject()) {
+        label = earlierCarrier() ? 'Download earlier carrier firmware (UF2)'
+          : file.endsWith('_Test.uf2') ? 'Download R2 test firmware (UF2)' : 'Download R2 standard firmware (UF2)';
+      }
+      download(label, file, file);
+    }
     render();
     try {
-      localStorage.setItem(readingPositionKey, JSON.stringify({ track: track.value, page }));
+      localStorage.setItem(readingPositionKey, JSON.stringify({ track: track.value, page, timerBoard: boardSelect.value }));
     } catch { /* Reading still works when browser storage is unavailable. */ }
   }
   function selectLesson(i) { showPage(i ? data.starts[i - 1] : 1, true); }
@@ -663,6 +743,7 @@
     labels.forEach((name,i) => {
       const number = String(i).padStart(2,'0');
       const button = document.createElement('button'), prefix = document.createElement('span');
+      button.value = String(i);
       prefix.textContent = i ? number : '•';
       button.append(prefix,name); button.onclick = () => selectLesson(i);
       nav.append(button); lesson.add(new Option((i ? number + ' · ' : '') + name,String(i)));
@@ -758,6 +839,7 @@
       moveView(source, visible[visible.indexOf(source) + step]);
     });
   }
+  boardSelect.onchange = () => showPage(page, true);
   material.onchange = render;
   track.onchange = () => showTrack(); lesson.onchange = () => selectLesson(Number(lesson.value));
   restoreLayout();
@@ -766,6 +848,7 @@
     const saved = JSON.parse(localStorage.getItem(readingPositionKey));
     if (saved && [...track.options].some(option => option.value === saved.track)) {
       track.value = saved.track;
+      if (saved.timerBoard === 'carrier') boardSelect.value = 'carrier';
       savedPage = saved.page;
     }
   } catch { /* Use the starting lesson when no saved position can be read. */ }
@@ -774,6 +857,10 @@
   if (project && /^[1-9]\d*$/.test(project) && window.picoCatalog.arduino.starts[Number(project) - 1]) {
     track.value = 'arduino';
     savedPage = window.picoCatalog.arduino.starts[Number(project) - 1];
+    if (project === '15') {
+      boardSelect.value = url.searchParams.get('board') === 'carrier' ? 'carrier' : 'r2';
+      url.searchParams.delete('board');
+    }
     if (['16', '17'].includes(project) && url.searchParams.get('sheet') === 'motor') {
       savedPage = window.picoCatalog.arduino.starts[16];
       openSheets.clear();
@@ -783,6 +870,12 @@
     } else if (url.searchParams.get('sheet') === 'circuit') {
       openSheets.clear();
       openSheets.add(circuitControl);
+      url.searchParams.delete('sheet');
+    } else if (project === '15' && ['pcb', 'test', '3d-pcb'].includes(url.searchParams.get('sheet'))) {
+      boardSelect.value = 'r2';
+      openSheets.clear();
+      const requestedSheet = { pcb: pcbControl, test: testControl, '3d-pcb': modelControl };
+      openSheets.add(requestedSheet[url.searchParams.get('sheet')]);
       url.searchParams.delete('sheet');
     }
     url.searchParams.delete('project');
