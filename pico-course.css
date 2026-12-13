@@ -67,13 +67,6 @@ textarea.source-code:focus {outline:none}
 .sketch-tools button:hover:enabled,.sketch-tools button:focus-visible {color:var(--lime)}
 .sketch-tools svg {width:15px;height:15px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
 .stage:has(.build-result:not([hidden])) {grid-template-rows:auto minmax(0,1fr) auto}
-.sketch-tools [data-action=compile] {display:flex;align-items:center;justify-content:center;gap:.3rem;color:var(--lime);font-weight:600;font-size:.86rem}
-@container (min-width:315px) {
-  .sketch-tools [data-action=compile] {width:auto;padding-inline:.5rem;border:1px solid #799656;border-radius:.4rem}
-}
-@container (max-width:314px) {
-  .sketch-tools [data-action=compile] span {display:none}
-}
 .build-result {margin:0 var(--code-margin);padding:.55rem 0;border-top:1px solid #819990;max-height:40cqh;overflow:auto;min-width:0}
 .build-line {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;font-size:.85rem;line-height:1.35}
 .build-line span {flex:1 1 auto;min-width:0;overflow-wrap:anywhere}

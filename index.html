@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=lock-programs-1">
+<link rel="stylesheet" href="pico-course.css?v=compile-checkmark-1">
 <script defer src="pico-catalog.js?v=lock-programs-1"></script><script defer src="pico-course.js?v=lock-programs-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
@@ -80,8 +80,8 @@
           <button type="button" id="edit-source" aria-label="Edit code" title="Edit code" aria-pressed="false" aria-controls="source-editor">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.7-1 11-11a2.8 2.8 0 0 0-4-4l-11 11Z"/></svg>
           </button>
-          <button type="button" id="compile-sketch" data-action="compile" aria-label="Compile sketch" title="Compile for Pico in this browser (23 MB on first use)" aria-controls="build-result">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Compile</span>
+          <button type="button" id="compile-sketch" data-action="compile" aria-label="Compile sketch" title="Compile sketch" aria-controls="build-result">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
           </button>
           <button type="button" id="run-sketch" data-action="run" data-browser-run aria-label="Run on Pico" title="Build and choose the Pico drive to install" aria-controls="build-result">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 19 12 7 19.5Z" fill="currentColor" stroke="none"/></svg>
@@ -159,7 +159,7 @@
   <p>Extract the LAFVIN kit, including the inner ZIP. Choose the folder containing C, MicroPython and Piper_Make to read its lessons in this tab.</p>
   <p><a href="https://lafvintech.com/pages/tutorials" target="_blank" rel="noopener">Get the LA045 starter kit tutorials ↗</a></p><label>Open kit folder <input type="file" id="kit-picker" webkitdirectory multiple></label><p role="status" id="kit-status"></p>
   <h3>Compile in this browser</h3>
-  <p>In an Arduino Code sheet, choose <b>Compile</b>, then <b>Download UF2</b>. The first build downloads about 23 MB of tools. Your sketch stays in your browser.</p>
+  <p>In an Arduino Code sheet, choose the <b>✓</b> button to compile, then <b>Download UF2</b>. The first build downloads about 23 MB of tools. Your sketch stays in your browser.</p>
   <p>For an original Pico or Pico H, choose <b>Run</b> to build and install. When unlocked, hold BOOTSEL while connecting USB. Choose <b>Install on Pico</b> and select RPI-RP2 if your browser supports drive access. You can also copy the UF2 there manually. Installation replaces the program on that board.</p>
   <p>Single-file sketches can use the bundled Pico core, Wire, Servo, LittleFS, the Pico Lab LiquidCrystal_I2C driver and Adafruit NeoPixel. Use Arduino IDE for other libraries.</p>
   <p><a href="compiler/COMPILER-NOTICES.txt" target="_blank" rel="noopener">Compiler licenses</a> · <a href="compiler/PICO-NOTICES.txt" target="_blank" rel="noopener">Library licenses</a> · <a href="compiler/PICO-SOURCES.zip" download>Library sources (ZIP)</a></p></section>
