@@ -323,7 +323,7 @@ void processButton(int key, uint64_t now) {
 uint8_t menuIcon[8] = {0, 31, 0, 31, 0, 31, 0, 0};
 uint8_t plusIcon[8] = {0, 4, 4, 31, 4, 4, 0, 0};
 uint8_t minusIcon[8] = {0, 0, 0, 31, 0, 0, 0, 0};
-uint8_t moonIcon[8] = {6, 12, 24, 24, 25, 15, 6, 0};
+uint8_t moonIcon[8] = {7, 14, 28, 28, 28, 14, 7, 0};
 uint8_t openIcon[8] = {7, 5, 4, 31, 17, 17, 31, 0};
 uint8_t closedIcon[8] = {14, 10, 10, 31, 17, 17, 31, 0};
 uint8_t testIcon[8] = {31, 4, 4, 4, 4, 4, 4, 0};

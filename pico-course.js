@@ -17,7 +17,7 @@
   const assembly = get('pcb-assembly');
   const wiringPanel = get('timer-wiring');
   const timerVersion = 'lock-programs-1';
-  const timerAsset = path => wiring ? path + '?v=' + timerVersion : path;
+  const timerAsset = path => wiring ? path + '?v=lock-moon-1' : path;
   const wiringKey = 'pico-course:timer-wiring';
   const wiringProfiles = {
     r2: {

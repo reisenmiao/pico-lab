@@ -120,7 +120,7 @@
 <use href="#pad" x="139" y="336"/>
 <use href="#pad" x="139" y="358"/>
 <use href="#push" x="101" y="347"/>
-<path transform="translate(101 347) scale(8)" d="M.26 -.97A1 1 0 1 0 .99 .38A.84 .84 0 0 1 .26 -.97Z" fill="#edf4eb"/>
+<path transform="translate(101 347) scale(8)" d="M.73 -.98C-1.37 -1.12 -1.37 1.12 .73 .98C-.23 .61 -.23 -.61 .73 -.98Z" fill="#edf4eb"/>
 <text x="60" y="384" class="silk" text-anchor="start">B3  - / Sleep</text>
 <use href="#pad" x="63" y="407"/>
 <use href="#pad" x="63" y="429"/>
