@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="700" height="762" viewBox="0 0 700 762" role="img" aria-labelledby="title desc">
 <title id="title">Project 15 timer-lock carrier PCB, component side</title>
-<desc id="desc">Pico USB at the top, four active-low buttons on the left, a 2.54 mm breakaway male header for four individual female jumpers above them and a servo header on the right. Each button uses the Pico internal pull-up and connects to ground when pressed.</desc>
+<desc id="desc">Pico USB at the top, four active-low buttons on the left, a 2.54 mm breakaway male header for four individual female jumpers above them and a servo header on the right. Each button uses the Pico internal pull-up and connects to ground when pressed. The B3 moon represents sleep while locked. When open it decreases the selected value. The B3 moon represents sleep while locked. When open it decreases the selected value.</desc>
 <style>text{font-family:Arial,sans-serif}.silk{fill:#f5f3dc;font-size:14px;font-weight:bold}.padlabel{fill:#dce5ce;font:10px monospace}.cap{fill:#edf4eb;font-size:19px;font-weight:bold}.label{fill:#19393b;font-size:16px}.sub{fill:#456361;font-size:14px}</style>
 <defs>
 <g id="pad"><circle r="6.4" fill="#bba565"/><circle r="4.4" fill="#f0d998"/><circle r="2.6" fill="#183b36"/></g>
@@ -107,7 +107,7 @@
 <use href="#pad" x="139" y="216"/>
 <use href="#push" x="101" y="205"/>
 <text x="101" y="211" class="cap" text-anchor="middle">≡</text>
-<text x="60" y="242" class="silk" text-anchor="start">B1  Unit</text>
+<text x="60" y="242" class="silk" text-anchor="start">B1  Select</text>
 <use href="#pad" x="63" y="265"/>
 <use href="#pad" x="63" y="287"/>
 <use href="#pad" x="139" y="265"/>
@@ -120,8 +120,8 @@
 <use href="#pad" x="139" y="336"/>
 <use href="#pad" x="139" y="358"/>
 <use href="#push" x="101" y="347"/>
-<text x="101" y="353" class="cap" text-anchor="middle">−</text>
-<text x="60" y="384" class="silk" text-anchor="start">B3  Decrease</text>
+<path transform="translate(101 347) scale(8)" d="M.26 -.97A1 1 0 1 0 .99 .38A.84 .84 0 0 1 .26 -.97Z" fill="#edf4eb"/>
+<text x="60" y="384" class="silk" text-anchor="start">B3  - / Sleep</text>
 <use href="#pad" x="63" y="407"/>
 <use href="#pad" x="63" y="429"/>
 <use href="#pad" x="139" y="407"/>
@@ -129,7 +129,7 @@
 <use href="#push" x="101" y="418"/>
 <path d="M97 417 v-4 a4 4 0 0 1 8 0 v4" fill="none" stroke="#edf4eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
 <rect x="94" y="417" width="14" height="10" rx="1" fill="#edf4eb" stroke="none"/>
-<text x="60" y="455" class="silk" text-anchor="start">B4  Start</text>
+<text x="60" y="455" class="silk" text-anchor="start">B4  Start / Save / Save</text>
 <text x="319" y="503" class="silk" text-anchor="start">TIMER LOCK  /  15</text>
 <text x="319" y="523" class="padlabel" text-anchor="start">Carrier board   ·   component side</text>
 <path d="M28 583 h32" fill="none" stroke="#81b591" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>

@@ -16,6 +16,8 @@
   const modelControl = get('model-control'), modelPane = get('model-pane');
   const assembly = get('pcb-assembly');
   const wiringPanel = get('timer-wiring');
+  const timerVersion = 'lock-programs-1';
+  const timerAsset = path => wiring ? path + '?v=' + timerVersion : path;
   const wiringKey = 'pico-course:timer-wiring';
   const wiringProfiles = {
     r2: {
@@ -41,6 +43,7 @@
   function showWiring() {
     wiring = track.value === 'arduino' && chapter === 15 ? wiringProfiles[wiringId] : undefined;
     wiringPanel.hidden = modelControl.hidden = pcbControl.hidden = !wiring;
+    get('lock-usb-note').hidden = !wiring;
     if (!wiring) return;
     for (const input of wiringPanel.querySelectorAll('input')) input.checked = input.value === wiringId;
     get('button-pins').textContent = wiring.buttons;
@@ -48,7 +51,7 @@
     get('servo-pin').textContent = wiring.servo;
     get('pcb-title').textContent = wiring.pcbTitle;
     get('pcb-image').alt = wiring.pcbAlt;
-    get('pcb-image').src = get('pcb-link').href = 'assets/circuits/' + wiring.pcb;
+    get('pcb-image').src = get('pcb-link').href = timerAsset('assets/circuits/' + wiring.pcb);
     get('pcb-r2-note').hidden = wiringId !== 'r2';
     get('pcb-original-note').hidden = wiringId !== 'original';
     get('model-title').textContent = wiring.modelTitle;
@@ -245,7 +248,7 @@
       return;
     }
     const figure = circuits[track.value][chapter];
-    const src = wiring ? 'assets/circuits/' + wiring.circuit
+    const src = wiring ? timerAsset('assets/circuits/' + wiring.circuit)
       : figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
       : figure === 'arduino-battery-power'
       ? 'assets/circuits/arduino-battery-breadboard.svg?v=voltage'
@@ -268,7 +271,7 @@
     get('circuit-title').textContent = wiring ? 'Timer phone lock · ' + wiring.label + ' wiring' : subject;
     let note = '';
     if (wiring) {
-      note = 'Span the center gap with the Pico (USB left) and four buttons. Install the ' + wiring.label + ' firmware for this layout. While unlocked, hold B1 for 2 seconds to switch between Normal and Test. A T on the LCD means Test. In Test, tap B4 three times while locked to unlock early. Hold B4 for 2 seconds to turn off the LCD. Tap any button to wake it without changing the timer.';
+      note = 'Use the ' + wiring.label + ' firmware. While unlocked, double-tap B1 to cycle through Normal, Set time and Period. Hold B1 for 2 seconds to toggle Test. Tap B1 to select a field and B2/B3 to adjust it. B4 saves the clock or starts a lock. While locked, B2 adds time in Normal and B3 puts the LCD to sleep. Press any button to wake it. In Test, tap B4 three times to unlock early.';
     } else if (figure === 'arduino-gearmotor') {
       note = 'Click the wiring diagram to enlarge it. Mount the driver component-side up with its GND pair in column 27. Power the Adafruit 6092 by USB-C. Its 4.5V terminal feeds both VIN and the diode to Pico VSYS. Leave the LiPo disconnected. With the two motor tabs facing you, connect the left tab to J32 (AOUT1) and the right to J31 (AOUT2). Swapping the wires reverses rotation. Leave the shaft clear for the half-second test.';
     } else if (figure === 'arduino-battery-power') {
@@ -390,7 +393,7 @@
   function download(label, file, originalName) {
     const link = document.createElement('a');
     link.textContent = label;
-    link.href = fileUrls[track.value + '/' + file] || base + file;
+    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file);
     if (originalName) link.download = originalName;
     else { link.target = '_blank'; link.rel = 'noopener'; }
     get('downloads').append(link);
@@ -551,8 +554,8 @@
         activeSketch = sketch;
       }
       const isCode = file?.code !== undefined;
-      // Keep old single-mode drafts separate from the merged timer sketch.
-      const revision = sketch === 'Project_15_Timer_Phone_Lock_R2.ino' ? ':modes' : '';
+      // Keep each wiring profile's previous drafts separate from new firmware.
+      const revision = wiring && sketch ? ':' + timerVersion : '';
       const nextKey = isCode ? 'pico-course:draft:' + track.value + '/' + file.file + revision : '';
       if (fileKey !== nextKey) {
         chunk = 0;
@@ -576,7 +579,7 @@
       }
       get('sketch-tools').hidden = !isCode;
       get('compile-sketch').hidden = !sketch;
-      get('run-sketch').hidden = true;
+      get('run-sketch').hidden = !sketch;
       get('stop-sketch').hidden = !sketch;
       get('last').hidden = !isCode || editing;
       get('compile-sketch').dataset.file = sketch;
@@ -657,7 +660,7 @@
     material.hidden = !file || examples.length < 2;
     displayExample(file);
     displaySweep(sweep);
-    const imagePath = base + (wiring?.preview ?? 'p' + page + '.webp');
+    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp'));
     const kit = isKitLesson();
     const manual = manuals[track.value];
     sheet.hidden = kit;

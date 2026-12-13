@@ -3,15 +3,10 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=compiler-1">
-<script defer src="pico-catalog.js?v=compiler-1"></script><script defer src="pico-course.js?v=compiler-1"></script>
-<script defer src="browser-build.js?v=1"></script>
-<style>
-[hidden]{display:none!important}
-.public-guide{align-self:center;padding:clamp(18px,6cqw,48px);line-height:1.5}.public-guide h2{margin:.3em 0}.public-guide a,.kit-files a{color:#17664e}.public-guide button{display:block;margin-top:1.2em}
-.kit-files{border-top:1px solid #d6e1dc;margin-top:1rem}.kit-files input{max-width:100%;display:block;margin-top:.5em}
-#kit-manual,#kit-wiring{width:100%;height:100%;border:0}
-</style></head>
+<link rel="stylesheet" href="pico-course.css?v=lock-programs-1">
+<script defer src="pico-catalog.js?v=lock-programs-1"></script><script defer src="pico-course.js?v=lock-programs-1"></script>
+<script defer src="browser-build.js?v=lock-programs-1"></script>
+</head>
 <body>
 <header class="top">
   <div class="brand"><span class="chip" aria-hidden="true">▦</span> Pico <b>Lab</b></div>
@@ -88,7 +83,7 @@
           <button type="button" id="compile-sketch" data-action="compile" aria-label="Compile sketch" title="Compile for Pico in this browser (23 MB on first use)" aria-controls="build-result">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg><span>Compile</span>
           </button>
-          <button type="button" id="run-sketch" data-action="run" aria-label="Run on Pico" title="Build, install and run on Pico" aria-controls="code">
+          <button type="button" id="run-sketch" data-action="run" data-browser-run aria-label="Run on Pico" title="Build and choose the Pico drive to install" aria-controls="build-result">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5 19 12 7 19.5Z" fill="currentColor" stroke="none"/></svg>
           </button>
           <button type="button" id="stop-sketch" data-action="stop" aria-label="Stop sketch" title="Stop sketch by restarting in BOOTSEL" disabled>
@@ -165,18 +160,19 @@
   <p><a href="https://lafvintech.com/pages/tutorials" target="_blank" rel="noopener">Get the LA045 starter kit tutorials ↗</a></p><label>Open kit folder <input type="file" id="kit-picker" webkitdirectory multiple></label><p role="status" id="kit-status"></p>
   <h3>Compile in this browser</h3>
   <p>In an Arduino Code sheet, choose <b>Compile</b>, then <b>Download UF2</b>. The first build downloads about 23 MB of tools. Your sketch stays in your browser.</p>
-  <p>For an original Pico or Pico H, hold BOOTSEL while connecting USB and copy the UF2 onto RPI-RP2. This replaces the program on the board.</p>
+  <p>For an original Pico or Pico H, choose <b>Run</b> to build and install. When unlocked, hold BOOTSEL while connecting USB. Choose <b>Install on Pico</b> and select RPI-RP2 if your browser supports drive access. You can also copy the UF2 there manually. Installation replaces the program on that board.</p>
   <p>Single-file sketches can use the bundled Pico core, Wire, Servo, LittleFS, the Pico Lab LiquidCrystal_I2C driver and Adafruit NeoPixel. Use Arduino IDE for other libraries.</p>
   <p><a href="compiler/COMPILER-NOTICES.txt" target="_blank" rel="noopener">Compiler licenses</a> · <a href="compiler/PICO-NOTICES.txt" target="_blank" rel="noopener">Library licenses</a> · <a href="compiler/PICO-SOURCES.zip" download>Library sources (ZIP)</a></p></section>
 </dialog>
 <dialog id="pico-panel" aria-labelledby="pico-title">
   <form method="dialog"><h2 id="pico-title">Connect Pico</h2><button aria-label="Close Pico panel">Close</button></form>
   <p id="pico-state" role="status">No Pico detected</p>
+  <p id="lock-usb-note" hidden>Chapter 15 pauses USB data while locked. The Pico may disappear from this panel. Keep power connected and wait for it to unlock before uploading.</p>
   <p id="boot-drive-status"></p>
   <button id="select-port" type="button">Connect serial port</button>
   <p id="usb-status" role="status" hidden></p>
 </dialog>
 
 <script defer src="pico-console.js?v=sweep-sheet-1"></script>
-<script defer src="pico-detect.js?v=sweep-sheet-1"></script>
+<script defer src="pico-detect.js?v=lock-programs-1"></script>
 </body></html>

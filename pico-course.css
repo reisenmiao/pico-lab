@@ -78,7 +78,7 @@ textarea.source-code:focus {outline:none}
 .build-line {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;font-size:.85rem;line-height:1.35}
 .build-line span {flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
 .build-line button {padding:0 .4rem;color:inherit;background:transparent;border:none;font-size:1.2rem}
-.build-line a {display:inline-flex;background:var(--lime);color:var(--ink);font-weight:650;text-decoration:none;padding:.35rem .65rem;border-radius:.4rem}
+.build-line a,.build-line button.install-built {display:inline-flex;font-size:inherit;background:var(--lime);color:var(--ink);font-weight:650;text-decoration:none;padding:.35rem .65rem;border-radius:.4rem}
 .build-result[data-state=error] span {color:#ffb5a7;font-weight:650}
 .build-result pre {font:.8rem/1.45 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0 0}
 .build-result[data-state=busy] span {color:var(--lime)}
@@ -205,3 +205,6 @@ html:has(.lesson-view.dragging) * {cursor:default}
   .lesson-view button {min-height:36px}
   .viewer-pane {--pager-height:33px}
 }
+.public-guide{align-self:center;padding:clamp(18px,6cqw,48px);line-height:1.5}.public-guide h2{margin:.3em 0}.public-guide a,.kit-files a{color:#17664e}.public-guide button{display:block;margin-top:1.2em}
+.kit-files{border-top:1px solid #d6e1dc;margin-top:1rem}.kit-files input{max-width:100%;display:block;margin-top:.5em}
+#kit-manual,#kit-wiring{width:100%;height:100%;border:0}

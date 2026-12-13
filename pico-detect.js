@@ -8,11 +8,12 @@
   let resetPort, signalReset, driveTimer, reconnectTimer, revision = 0;
 
   function canRestart() {
-    if (!selected || bootsel || resetting || waitingForDrive) return false;
+    if (!selected || selected.connected === false || bootsel || resetting || waitingForDrive) return false;
     const info = selected.getInfo();
     return info.usbVendorId === 0x2e8a && [0x0009, 0x000a].includes(info.usbProductId);
   }
   function update() {
+    if (selected?.connected === false) selected = undefined;
     const available = hostPresent || serialPresent || selected?.getInfo().usbVendorId === 0x2e8a;
     button.toggleAttribute('data-available', !!available);
     const transitioning = resetting || waitingForDrive;
@@ -107,6 +108,8 @@
     try {
       // A successful reset can make the port disappear during open().
       await window.picoConsole.release();
+      // A timer lock can disconnect USB data while the serial reader closes.
+      if (selected !== resetPort || resetPort.connected === false) return false;
       try { await resetPort.open({ baudRate: 1200 }); opened = true; } catch { /* Check for the reboot below. */ }
       if (await Promise.race([changed, timeout])) {
         selected = undefined;
