@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="762" viewBox="0 0 700 762" role="img" aria-labelledby="title desc">
+<title id="title">Project 15 timer-lock carrier PCB, component side</title>
+<desc id="desc">Pico USB at the top, four active-low buttons on the left, a 2.54 mm breakaway male header for four individual female jumpers above them and a servo header on the right. Each button uses the Pico internal pull-up and connects to ground when pressed.</desc>
+<style>text{font-family:Arial,sans-serif}.silk{fill:#f5f3dc;font-size:14px;font-weight:bold}.padlabel{fill:#dce5ce;font:10px monospace}.cap{fill:#edf4eb;font-size:19px;font-weight:bold}.label{fill:#19393b;font-size:16px}.sub{fill:#456361;font-size:14px}</style>
+<defs>
+<g id="pad"><circle r="6.4" fill="#bba565"/><circle r="4.4" fill="#f0d998"/><circle r="2.6" fill="#183b36"/></g>
+<g id="mount"><circle r="11" fill="#d8c58c"/><circle r="7.3" fill="#fff"/></g>
+<g id="push"><rect x="-30" y="-21" width="60" height="42" rx="5" fill="#c1c6bc" stroke="#193d36" stroke-width="2"/><circle r="17" fill="#25322e"/><circle r="14" fill="#354641"/></g>
+</defs>
+<rect x="0" y="0" width="700" height="762" rx="0" fill="#ffffff" stroke="none"/>
+<rect x="22" y="24" width="656" height="530" rx="22" fill="#205b49" stroke="#123a31"/>
+<use href="#mount" x="45" y="47"/>
+<use href="#mount" x="45" y="531"/>
+<use href="#mount" x="655" y="47"/>
+<use href="#mount" x="655" y="531"/>
+<path d="M436 100 L420 84 H195 L163 52 H106 V110" fill="none" stroke="#f0c77c" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 5"/>
+<path d="M436 100 H557 L603 146 V327 L580 350 H545" fill="none" stroke="#f0c77c" stroke-width="5" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="8 5"/>
+<path d="M137 110 V86 H205 L221 102 H284 L286 100 H328" fill="none" stroke="#81b591" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M168 110 V129 H231 L244 116 H328" fill="none" stroke="#81b591" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M139 194 H168 L177 185 V158 L187 148 H328" fill="none" stroke="#81b591" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M139 265 H197 L206 256 V174 L216 164 H328" fill="none" stroke="#81b591" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M139 336 H226 L235 327 V190 L245 180 H328" fill="none" stroke="#81b591" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M139 407 H255 L264 398 V206 L274 196 H328" fill="none" stroke="#81b591" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<path d="M436 404 H503 L525 382 H545" fill="none" stroke="#81b591" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<rect x="317" y="70" width="130" height="356" rx="7" fill="#237157" stroke="#b9d7ab"/>
+<rect x="360" y="55" width="44" height="32" rx="4" fill="#b9c3bc" stroke="#374a44"/>
+<rect x="363" y="57" width="38" height="8" rx="1" fill="#4f6057" stroke="none"/>
+<rect x="360" y="217" width="44" height="44" rx="4" fill="#243c34" stroke="none"/>
+<text x="382" y="243" class="padlabel" text-anchor="middle">RP2040</text>
+<rect x="369" y="151" width="24" height="15" rx="3" fill="#becbc1" stroke="none"/>
+<use href="#pad" x="328" y="100"/>
+<use href="#pad" x="436" y="100"/>
+<use href="#pad" x="328" y="116"/>
+<use href="#pad" x="436" y="116"/>
+<use href="#pad" x="328" y="132"/>
+<use href="#pad" x="436" y="132"/>
+<use href="#pad" x="328" y="148"/>
+<use href="#pad" x="436" y="148"/>
+<use href="#pad" x="328" y="164"/>
+<use href="#pad" x="436" y="164"/>
+<use href="#pad" x="328" y="180"/>
+<use href="#pad" x="436" y="180"/>
+<use href="#pad" x="328" y="196"/>
+<use href="#pad" x="436" y="196"/>
+<use href="#pad" x="328" y="212"/>
+<use href="#pad" x="436" y="212"/>
+<use href="#pad" x="328" y="228"/>
+<use href="#pad" x="436" y="228"/>
+<use href="#pad" x="328" y="244"/>
+<use href="#pad" x="436" y="244"/>
+<use href="#pad" x="328" y="260"/>
+<use href="#pad" x="436" y="260"/>
+<use href="#pad" x="328" y="276"/>
+<use href="#pad" x="436" y="276"/>
+<use href="#pad" x="328" y="292"/>
+<use href="#pad" x="436" y="292"/>
+<use href="#pad" x="328" y="308"/>
+<use href="#pad" x="436" y="308"/>
+<use href="#pad" x="328" y="324"/>
+<use href="#pad" x="436" y="324"/>
+<use href="#pad" x="328" y="340"/>
+<use href="#pad" x="436" y="340"/>
+<use href="#pad" x="328" y="356"/>
+<use href="#pad" x="436" y="356"/>
+<use href="#pad" x="328" y="372"/>
+<use href="#pad" x="436" y="372"/>
+<use href="#pad" x="328" y="388"/>
+<use href="#pad" x="436" y="388"/>
+<use href="#pad" x="328" y="404"/>
+<use href="#pad" x="436" y="404"/>
+<text x="340" y="104" class="padlabel" text-anchor="start">GP0</text>
+<text x="340" y="120" class="padlabel" text-anchor="start">GP1</text>
+<text x="340" y="136" class="padlabel" text-anchor="start">GND</text>
+<text x="340" y="152" class="padlabel" text-anchor="start">GP2</text>
+<text x="340" y="168" class="padlabel" text-anchor="start">GP3</text>
+<text x="340" y="184" class="padlabel" text-anchor="start">GP4</text>
+<text x="340" y="200" class="padlabel" text-anchor="start">GP5</text>
+<text x="425" y="104" class="padlabel" text-anchor="end">VBUS</text>
+<text x="425" y="136" class="padlabel" text-anchor="end">GND</text>
+<text x="425" y="408" class="padlabel" text-anchor="end">GP16</text>
+<text x="382" y="328" class="silk" text-anchor="middle">PICO</text>
+<text x="382" y="345" class="padlabel" text-anchor="middle">U1</text>
+<text x="382" y="44" class="silk" text-anchor="middle">USB</text>
+<text x="328" y="448" class="silk" text-anchor="middle">1–20 ↓</text>
+<text x="436" y="448" class="silk" text-anchor="middle">40–21 ↓</text>
+<text x="75" y="44" class="silk" text-anchor="start">J1   LCD1602</text>
+<rect x="62" y="97" width="119" height="26" rx="4" fill="#223c32" stroke="none"/>
+<rect x="71" y="106" width="8" height="8" fill="#d3d2c4" stroke="#827e69"/>
+<text x="75" y="145" class="padlabel" text-anchor="middle">GND</text>
+<rect x="102" y="106" width="8" height="8" fill="#d3d2c4" stroke="#827e69"/>
+<text x="106" y="145" class="padlabel" text-anchor="middle">5V</text>
+<rect x="133" y="106" width="8" height="8" fill="#d3d2c4" stroke="#827e69"/>
+<text x="137" y="145" class="padlabel" text-anchor="middle">SDA</text>
+<rect x="164" y="106" width="8" height="8" fill="#d3d2c4" stroke="#827e69"/>
+<text x="168" y="145" class="padlabel" text-anchor="middle">SCL</text>
+<text x="544" y="285" class="silk" text-anchor="middle">J2   SG90</text>
+<rect x="532" y="302" width="26" height="94" rx="4" fill="#253d33" stroke="none"/>
+<use href="#pad" x="545" y="318"/>
+<text x="523" y="322" class="silk" text-anchor="end">GND</text>
+<use href="#pad" x="545" y="350"/>
+<text x="523" y="354" class="silk" text-anchor="end">5V</text>
+<use href="#pad" x="545" y="382"/>
+<text x="523" y="386" class="silk" text-anchor="end">SIG</text>
+<use href="#pad" x="63" y="194"/>
+<use href="#pad" x="63" y="216"/>
+<use href="#pad" x="139" y="194"/>
+<use href="#pad" x="139" y="216"/>
+<use href="#push" x="101" y="205"/>
+<text x="101" y="211" class="cap" text-anchor="middle">≡</text>
+<text x="60" y="242" class="silk" text-anchor="start">B1  Unit</text>
+<use href="#pad" x="63" y="265"/>
+<use href="#pad" x="63" y="287"/>
+<use href="#pad" x="139" y="265"/>
+<use href="#pad" x="139" y="287"/>
+<use href="#push" x="101" y="276"/>
+<text x="101" y="282" class="cap" text-anchor="middle">+</text>
+<text x="60" y="313" class="silk" text-anchor="start">B2  Increase</text>
+<use href="#pad" x="63" y="336"/>
+<use href="#pad" x="63" y="358"/>
+<use href="#pad" x="139" y="336"/>
+<use href="#pad" x="139" y="358"/>
+<use href="#push" x="101" y="347"/>
+<text x="101" y="353" class="cap" text-anchor="middle">−</text>
+<text x="60" y="384" class="silk" text-anchor="start">B3  Decrease</text>
+<use href="#pad" x="63" y="407"/>
+<use href="#pad" x="63" y="429"/>
+<use href="#pad" x="139" y="407"/>
+<use href="#pad" x="139" y="429"/>
+<use href="#push" x="101" y="418"/>
+<path d="M97 417 v-4 a4 4 0 0 1 8 0 v4" fill="none" stroke="#edf4eb" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<rect x="94" y="417" width="14" height="10" rx="1" fill="#edf4eb" stroke="none"/>
+<text x="60" y="455" class="silk" text-anchor="start">B4  Start</text>
+<text x="319" y="503" class="silk" text-anchor="start">TIMER LOCK  /  15</text>
+<text x="319" y="523" class="padlabel" text-anchor="start">Carrier board   ·   component side</text>
+<path d="M28 583 h32" fill="none" stroke="#81b591" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="none"/>
+<text x="70" y="588" class="sub" text-anchor="start">Signal · front</text>
+<path d="M236 583 h32" fill="none" stroke="#f0c77c" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="7 4"/>
+<text x="278" y="588" class="sub" text-anchor="start">5 V · rear</text>
+<text x="438" y="588" class="sub" text-anchor="start">GND · shared rear plane</text>
+<text x="28" y="630" class="label" text-anchor="start">J1  /  LCD1602 · 1×4 male, 2.54 mm</text>
+<text x="363" y="630" class="label" text-anchor="start">J2  /  SG90</text>
+<text x="28" y="654" class="sub" text-anchor="start">SDA → GP0 (pin 1)   ·   SCL → GP1 (pin 2)</text>
+<text x="363" y="654" class="sub" text-anchor="start">Orange → GP16 (pin 21)</text>
+<text x="28" y="677" class="sub" text-anchor="start">I²C signals must use 3.3 V pull-ups.</text>
+<text x="363" y="677" class="sub" text-anchor="start">Red → 5 V   ·   Brown → GND</text>
+<text x="28" y="697" class="sub">Four female-to-female jumpers, one per pin.</text>
+<text x="28" y="715" class="label" text-anchor="start">B1–B4  /  Normally open</text>
+<text x="28" y="739" class="sub" text-anchor="start">Right pads → GP2–GP5 respectively. Left pads → GND. Pico internal pull-ups.</text>
+</svg>

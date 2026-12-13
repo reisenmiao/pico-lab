@@ -23,7 +23,7 @@ nav button[aria-current=true]{background:#e4efcb;color:#18382a;font-weight:650}
 .stage img{display:block;width:100%;height:100%;min-height:0;object-fit:contain}
 .stage {--code-margin:clamp(10px,1.8vw,24px)}
 .source-code{min-height:0;min-width:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:clamp(6px,1.9vh,18px) var(--code-margin);font:.9rem/1.5 Consolas,monospace;tab-size:4}
-[hidden]{display:none!important}:is(#next,#sweep-next,#test-next),#guide-next{background:var(--ink);color:white}button:disabled{opacity:.4;cursor:default}
+[hidden]{display:none!important}:is(#next,#sweep-next),#guide-next{background:var(--ink);color:white}button:disabled{opacity:.4;cursor:default}
 dialog{width:min(460px,92vw);max-height:95dvh;border:0;padding:1.15rem;border-radius:12px;color:var(--ink)}dialog::backdrop{background:#102c30a8}form{display:flex;align-items:center;justify-content:space-between}form h2{margin:0;font-size:1.25rem}#downloads{display:grid;gap:.45rem;margin-top:.85rem}#downloads a{overflow-wrap:anywhere;color:#1a594b}
 @media(max-height:800px),(max-width:800px){.outline{display:none}.compact{display:block}.compact label{margin-top:1rem}}
 @media(max-width:800px),(max-height:550px){main{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}aside{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:.15rem .6rem;padding:.45rem .8rem;border-bottom:1px solid #d6ded9}.compact{display:contents}aside>label,.compact label{grid-row:1;margin:0}aside select{grid-row:2;min-width:0;padding:.28rem}.lesson-head,footer{padding:.45rem .8rem}.top{padding:.45rem .8rem}.course-name{display:none}.lesson-head select{font-size:.88rem}.lesson-head small{margin:0 0 .15rem}}
@@ -58,7 +58,7 @@ textarea.source-code:focus {outline:none}
 .sketch-tools button[aria-pressed=true] {color:var(--lime)}
 .sketch-tools button[aria-expanded=true] {color:var(--lime)}
 .page-actions {display:flex;gap:.25rem;align-items:center}
-.viewer-paper .pager :is(#last,#sweep-last,#test-last)[aria-pressed=true] {background:var(--lime);color:#183134}
+.viewer-paper .pager :is(#last,#sweep-last)[aria-pressed=true] {background:var(--lime);color:#183134}
 .source-code .output-divider {display:inline-block;width:100%;height:0;border-top:1px dashed #819990;vertical-align:middle}
 .source-code a,.source-code button {display:inline;font:inherit;line-height:inherit;color:var(--lime);background:none;border:0;border-radius:0;padding:0;text-decoration:underline}
 .stage:has(.sketch-tools:not([hidden])) {grid-template-rows:auto minmax(0,1fr)}
@@ -66,6 +66,22 @@ textarea.source-code:focus {outline:none}
 .sketch-tools button {display:grid;place-items:center;width:32px;height:30px;padding:0;border:0;background:transparent;color:#e6f1dd}
 .sketch-tools button:hover:enabled,.sketch-tools button:focus-visible {color:var(--lime)}
 .sketch-tools svg {width:15px;height:15px;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.stage:has(.build-result:not([hidden])) {grid-template-rows:auto minmax(0,1fr) auto}
+.sketch-tools [data-action=compile] {display:flex;align-items:center;justify-content:center;gap:.3rem;color:var(--lime);font-weight:600;font-size:.86rem}
+@container (min-width:315px) {
+  .sketch-tools [data-action=compile] {width:auto;padding-inline:.5rem;border:1px solid #799656;border-radius:.4rem}
+}
+@container (max-width:314px) {
+  .sketch-tools [data-action=compile] span {display:none}
+}
+.build-result {margin:0 var(--code-margin);padding:.55rem 0;border-top:1px solid #819990;max-height:40cqh;overflow:auto;min-width:0}
+.build-line {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;font-size:.85rem;line-height:1.35}
+.build-line span {flex:1 1 auto;min-width:0;overflow-wrap:anywhere}
+.build-line button {padding:0 .4rem;color:inherit;background:transparent;border:none;font-size:1.2rem}
+.build-line a {display:inline-flex;background:var(--lime);color:var(--ink);font-weight:650;text-decoration:none;padding:.35rem .65rem;border-radius:.4rem}
+.build-result[data-state=error] span {color:#ffb5a7;font-weight:650}
+.build-result pre {font:.8rem/1.45 Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0 0}
+.build-result[data-state=busy] span {color:var(--lime)}
 @container (max-width:220px) {
   .stage:has(.sketch-tools:not([hidden])) {--code-margin:4px}
   .sketch-tools {padding-bottom:2px;gap:8px}
@@ -107,6 +123,35 @@ html:has(.lesson-view.dragging) * {cursor:default}
 .lesson-view.drop-target,.viewer-pane.drop-target .viewer-paper {outline:2px solid #658a42;outline-offset:-2px}
 #boot-drive-status:empty {display:none}
 .lesson-materials select {max-width:100%}
+.lesson-head:has(#timer-wiring:not([hidden])) {flex-wrap:wrap}
+.lesson-heading:has(#timer-wiring:not([hidden])) {
+  display:flex;flex-wrap:wrap;
+  align-items:center;gap:.25rem clamp(.6rem,1.4vw,1.5rem);max-width:100%;
+}
+.lesson-heading:has(#timer-wiring:not([hidden])) #kicker {flex-basis:100%;margin:0}
+#timer-wiring {display:contents}
+.wiring-switch {display:flex;align-items:center}
+#wiring-label {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.wiring-options {display:flex;gap:2px;background:#edf3ee;border:1px solid #beccc7;padding:2px;border-radius:.56rem}
+.wiring-options label {position:relative;margin:0;text-transform:none;letter-spacing:normal;color:var(--ink);font:600 .9rem/1.35 "Segoe UI",sans-serif}
+.wiring-options input {position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:pointer;opacity:0}
+.wiring-options span {display:block;border-radius:.38rem;padding:.38rem .95rem;text-align:center}
+.wiring-options input:hover + span {background:#dce7df}
+.wiring-options input:checked + span {color:var(--ink);background:var(--lime);box-shadow:inset 0 0 0 1px #b1ce50}
+.wiring-options input:focus-visible + span {outline:3px solid #e59528;outline-offset:1px}
+.wiring-options input:disabled {cursor:wait}
+.wiring-options:has(:disabled) {opacity:.65}
+#wiring-pins {display:flex;align-items:center;gap:.25rem 1rem;flex-wrap:wrap;font-size:.86rem;color:#48625a}
+#wiring-pins span {white-space:nowrap}
+#wiring-pins b {font:600 .85rem Consolas,monospace;color:var(--ink)}
+@media(max-width:600px) {
+  #wiring-pins {column-gap:.6rem;font-size:.76rem}
+  #wiring-pins b {font-size:.76rem}
+}
+@media(max-width:420px) {
+  .wiring-options span {padding-inline:.65rem}
+}
+@media(forced-colors:active) {.wiring-options input:checked + span {outline:2px solid Highlight}}
 .viewer {position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0;gap:clamp(.65rem,2vw,2rem);padding:clamp(.6rem,2vh,1.5rem) clamp(.75rem,2vw,1.5rem);overflow:hidden;--sheet-ratio:.79}
 .viewer.split {grid-template-columns:repeat(var(--visible-panes),minmax(0,1fr))}
 .viewer-pane {container-type:size;display:grid;align-items:start;justify-items:center;min-width:0;min-height:0;--pager-height:38px}
@@ -140,8 +185,8 @@ html:has(.lesson-view.dragging) * {cursor:default}
   .pager:not(.pdf-pager) {padding-inline:3px}
   .pager:not(.pdf-pager) button {font-size:0;padding:0;width:24px}
   .pager:not(.pdf-pager) button::before {content:'‹';font:1rem "Segoe UI",sans-serif}
-  :is(#next,#sweep-next,#test-next)::before {content:'›'}
-  :is(#last,#sweep-last,#test-last)::before {content:'»'}
+  :is(#next,#sweep-next)::before {content:'›'}
+  :is(#last,#sweep-last)::before {content:'»'}
   .pager:not(.pdf-pager) span {font-size:.62rem;white-space:normal}
 }
 @container (max-width:135px) {

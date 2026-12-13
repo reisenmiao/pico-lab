@@ -1,1 +1,6 @@
 *.pdf binary
+*.bin binary
+*.uf2 binary
+*.glb binary
+*.webp binary
+*.zip binary

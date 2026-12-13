@@ -5,7 +5,10 @@
 #include <pico/time.h>
 #include <algorithm>
 
-// R2 perfboard. B1 Unit, B2 Increase, B3 Decrease, B4 Start.
+// R2 breadboard and perfboard. B1 Unit, B2 Increase, B3 Decrease, B4 Start.
+// Hold B1 for 2 s in setup to switch Normal/Test. T marks Test on the LCD.
+// In Test only, tap B4 three times while locked to release the latch.
+// Hold B4 for 2 s to blank the LCD. The next press only wakes the screen.
 const int keys[] = {12, 13, 14, 15};
 const int lcdSda = 16, lcdScl = 17, servoPin = 18;
 const int unlockedUs = 750;       // 0 degrees
@@ -15,6 +18,10 @@ LiquidCrystal_I2C lcd(0x27, 16, 2);
 
 enum Mode { SET_TIME, CONFIRM, LOCKED, STORAGE_ERROR };
 Mode mode = SET_TIME;
+bool testMode = false;
+bool screenOn = true;
+unsigned startPresses = 0;
+uint64_t lastStartMs = 0;
 const int maxMinutes = 365 * 24 * 60;
 const int steps[] = {1, 60, 1440};
 int minutes = 1, unit = 0;
@@ -37,7 +44,9 @@ bool openStorage() {
   return LittleFS.format() && LittleFS.begin();
 }
 
-struct Record { uint32_t seconds, inverse; };
+// Old timer records have the high bit clear and resume in Normal mode.
+const uint32_t testFlag = 1UL << 31;
+struct Record { uint32_t value, inverse; };
 const char* recordPath = "/phone-timer";
 
 bool restoreSeconds(uint32_t &seconds) {
@@ -45,13 +54,16 @@ bool restoreSeconds(uint32_t &seconds) {
   File f = LittleFS.open(recordPath, "r");
   Record r;
   if (!f || f.size() != sizeof(r) || f.read((uint8_t*)&r, sizeof(r)) != sizeof(r)) return false;
-  if (r.inverse != ~r.seconds || r.seconds > maxMinutes * 60U) return false;
-  seconds = r.seconds;
+  if (r.inverse != ~r.value || (r.value & ~testFlag) > maxMinutes * 60U) return false;
+  seconds = r.value & ~testFlag;
+  testMode = seconds && (r.value & testFlag);
   return true;
 }
 
 bool saveSeconds(uint32_t seconds) {
-  Record r = {seconds, ~seconds};
+  uint32_t value = seconds;
+  if (seconds && testMode) value |= testFlag;
+  Record r = {value, ~value};
   const char* temp = "/phone-timer.tmp";
   File f = LittleFS.open(temp, "w");
   if (!f || f.write((const uint8_t*)&r, sizeof(r)) != sizeof(r)) return false;
@@ -59,36 +71,63 @@ bool saveSeconds(uint32_t seconds) {
   return LittleFS.rename(temp, recordPath);
 }
 
-// Emit one event per press. Only + and - repeat when held in setup.
-int readKey(uint64_t now) {
-  static int raw = 0, stable = 0;
-  static bool armed = false;
-  static uint64_t changed = 0, repeatAt = 0;
+enum Action { NONE, UNIT, INCREASE, DECREASE, START_TIMER, SWITCH_MODE, SCREEN_OFF, WAKE };
+const uint64_t holdMs = 2000;
+
+int holdAction(int button) {
+  if (button == START_TIMER) return SCREEN_OFF;
+  return mode == SET_TIME ? SWITCH_MODE : NONE;
+}
+
+// Wait for release before treating B1 or B4 as a tap. A hold, a wake press
+// or overlapping buttons consume the gesture until all keys are released.
+int readKey(uint64_t now, int &pressed) {
+  static int raw = 0, stable = -1, held = NONE;
+  static Mode pressedIn = SET_TIME;
+  static uint64_t changed = 0, pressedAt = 0, repeatAt = 0;
   int mask = 0;
   for (int i = 0; i < 4; ++i) {
     if (digitalRead(keys[i]) == LOW) mask |= 1 << i;
   }
   if (mask != raw) { raw = mask; changed = now; }
-  if (now - changed < 30) return 0;
-  if (raw == 0) { armed = true; stable = 0; return 0; }
+  if (now - changed < 30) return NONE;
   if (raw != stable) {
+    bool fresh = stable == 0;
     stable = raw;
-    bool accept = armed;
-    armed = false;
-    repeatAt = 0;
-    if (!accept) return 0;
-    for (int i = 0; i < 4; ++i) {
-      if (raw == (1 << i)) {
-        if (mode == SET_TIME && (i == 1 || i == 2)) repeatAt = now + 500;
-        return i + 1;
-      }
+    int previous = held;
+    held = NONE;
+    if (!raw) {
+      if (pressedIn != mode || (previous != UNIT && previous != START_TIMER)) return NONE;
+      // Measure edge to edge, including a release exactly on the threshold.
+      return changed - pressedAt >= holdMs ? holdAction(previous) : previous;
     }
+    if (!fresh || (raw & (raw - 1))) return NONE;
+    if (!screenOn) return WAKE;
+    for (int i = 0; i < 4; ++i) {
+      if (raw == (1 << i)) pressed = i + 1;
+    }
+    // Cancel a pending lock on press, even if the user keeps holding.
+    if (mode == CONFIRM || mode == STORAGE_ERROR) return pressed;
+    pressedAt = changed;
+    pressedIn = mode;
+    held = pressed;
+    if (held == UNIT || held == START_TIMER) return NONE;
+    repeatAt = now + 500;
+    return held;
   }
-  if (repeatAt && now >= repeatAt && mode == SET_TIME) {
+  if (!held || mode != pressedIn) return NONE;
+  if (held == UNIT || held == START_TIMER) {
+    if (now - pressedAt < holdMs) return NONE;
+    int key = held;
+    held = NONE;
+    return holdAction(key);
+  }
+  if (mode == SET_TIME && now >= repeatAt) {
     repeatAt = now + 125;
-    return stable == 2 ? 2 : 3;
+    pressed = held;
+    return held;
   }
-  return 0;
+  return NONE;
 }
 
 // Keep every character in its own LCD cell. Only write cells that changed.
@@ -97,6 +136,7 @@ void writeRow(int row, const char* text) {
   lcd.noCursor();
   for (int col = 0; col < 16; ++col) {
     char ch = *text ? *text++ : ' ';
+    if (row == 1 && col == 15 && testMode) ch = 'T';
     if (shown[row][col] != ch) {
       lcd.setCursor(col, row);
       lcd.write((uint8_t)ch);
@@ -159,6 +199,7 @@ void finishCountdown() {
 
 void startCountdown(uint32_t seconds, uint64_t now) {
   mode = LOCKED;
+  startPresses = 0;
   unit = 0;  // Start with one-minute extensions.
   deadlineMs = now + seconds * 1000ULL;
   nextSaveMs = now + 300000;
@@ -211,19 +252,35 @@ void setup() {
 
 void loop() {
   uint64_t now = time_us_64() / 1000;
-  int key = readKey(now);
-  updateHighlight(key, now);
+  int pressed = NONE;
+  int key = readKey(now, pressed);
+  updateHighlight(pressed, now);
+  if (pressed && pressed != START_TIMER) startPresses = 0;
+  // The LCD keeps its text in memory while dark. Keep servicing the timer.
+  if (key == SCREEN_OFF || key == WAKE) {
+    startPresses = 0;
+    screenOn = key == WAKE;
+    if (screenOn) {
+      lcd.display();
+      lcd.backlight();
+    } else {
+      lcd.noDisplay();
+      lcd.noBacklight();
+    }
+    key = NONE;
+  }
   if (mode == SET_TIME) {
     if (!key) return;
-    if (key == 4) {
+    if (key == START_TIMER) {
       mode = CONFIRM;
       deadlineMs = now + 5000;
       lastShown = UINT32_MAX;
       lcd.noCursor();
     } else {
-      if (key == 1) unit = (unit + 1) % 3;
-      if (key == 2) minutes = min(maxMinutes, minutes + steps[unit]);
-      if (key == 3) minutes = max(1, minutes - steps[unit]);
+      if (key == SWITCH_MODE) testMode = !testMode;
+      if (key == UNIT) unit = (unit + 1) % 3;
+      if (key == INCREASE) minutes = min(maxMinutes, minutes + steps[unit]);
+      if (key == DECREASE) minutes = max(1, minutes - steps[unit]);
       showSetup();
     }
     return;
@@ -247,10 +304,18 @@ void loop() {
     finishCountdown();
     return;
   }
-  if (key == 1) {
+  if (testMode && key == START_TIMER) {
+    if (now - lastStartMs > 500) startPresses = 0;
+    lastStartMs = now;
+    if (++startPresses == 3) {
+      finishCountdown();
+      return;
+    }
+  }
+  if (key == UNIT) {
     unit = (unit + 1) % 3;
     if (now >= addErrorUntil) markUnit();
-  } else if (key == 2) {
+  } else if (key == INCREASE) {
     extendCountdown(now);
     left = (deadlineMs - now + 999) / 1000;
   }
