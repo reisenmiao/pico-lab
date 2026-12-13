@@ -4,11 +4,11 @@
   const choose = get('select-port'), state = get('pico-state'), status = get('usb-status');
   const serial = navigator.serial;
   let selected, hostPresent = false, bootsel = false, resetting = false;
-  let waitingForDrive = false, serialPresent = false, notice = '';
+  let waitingForDrive = false, serialPresent = false, configuring = false, notice = '';
   let resetPort, signalReset, driveTimer, reconnectTimer, revision = 0;
 
   function canRestart() {
-    if (!selected || selected.connected === false || bootsel || resetting || waitingForDrive) return false;
+    if (!selected || selected.connected === false || bootsel || resetting || waitingForDrive || configuring) return false;
     const info = selected.getInfo();
     return info.usbVendorId === 0x2e8a && [0x0009, 0x000a].includes(info.usbProductId);
   }
@@ -17,8 +17,8 @@
     const available = hostPresent || serialPresent || selected?.getInfo().usbVendorId === 0x2e8a;
     button.toggleAttribute('data-available', !!available);
     const transitioning = resetting || waitingForDrive;
-    window.picoConsole.sync(!bootsel && !transitioning ? selected : undefined,
-      bootsel ? 'BOOTSEL · waiting for serial' : transitioning ? 'Pico restarting…'
+    window.picoConsole.sync(!bootsel && !transitioning && !configuring ? selected : undefined,
+      configuring ? 'Reading or updating the clock…' : bootsel ? 'BOOTSEL · waiting for serial' : transitioning ? 'Pico restarting…'
       : !serial ? 'Open in Edge or Chrome for USB serial.' : 'Select a serial port in Connect Pico.');
     const description = bootsel ? 'Pico in BOOTSEL mode' : transitioning ? 'Restarting Pico…'
       : selected ? 'Serial port connected' : available ? 'Pico detected' : 'No Pico detected';
@@ -142,7 +142,33 @@
       if (!await restartInBootsel()) window.picoConsole.reportStopFailure();
     };
   }
-  window.picoConnection = { canRestart, restartInBootsel };
+  // Give settings temporary exclusive access to the console's selected port.
+  // This uses the running sketch at 115200 baud and never requests BOOTSEL.
+  async function withSettingsPort(action) {
+    if (bootsel || resetting || waitingForDrive || configuring) {
+      throw new Error('Wait for the Pico to start normally before setting the time.');
+    }
+    configuring = true;
+    update();
+    try {
+      const port = selected?.getInfo().usbVendorId === 0x2e8a ? selected :
+        await serial.requestPort({ filters: [{ usbVendorId: 0x2e8a }] });
+      await window.picoConsole.release();
+      if (bootsel || resetting || port.connected === false) throw new Error('Reconnect the unlocked Pico.');
+      if (selected !== port) select(port);
+      await port.open({ baudRate: 115200 });
+      try {
+        await port.setSignals({ dataTerminalReady: true });
+        return await action(port);
+      } finally {
+        try { await port.close(); } catch { /* USB may have disconnected. */ }
+      }
+    } finally {
+      configuring = false;
+      update();
+    }
+  }
+  window.picoConnection = { canRestart, restartInBootsel, withSettingsPort };
   serial?.addEventListener('disconnect', event => {
     revision++;
     if (event.target === resetPort) signalReset?.();

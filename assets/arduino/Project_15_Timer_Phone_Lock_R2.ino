@@ -72,21 +72,26 @@ uint32_t secondsLeft(uint64_t now) {
 // A monotonic software clock with a weekday, independent of the Normal timer.
 // The original Pico has no backup clock. After reboot, require a fresh setting.
 const char* days[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
-const int slots[] = {8, 10, 15, 17};
+// Daily unlock times are minutes after midnight, always in ascending order.
+const int maxSlots = 8;
+uint16_t slots[maxSlots] = {480, 600, 900, 1020};
+int slotCount = 4;
 bool clockSet = false;
 uint64_t clockEpoch;
-int baseMinute, editDay, editHour, editMinute;
+int baseMinute, baseSecond, editDay, editHour, editMinute;
+uint64_t clockMs(uint64_t now) {
+  return (baseMinute * 60 + baseSecond) * 1000ULL + (now - clockEpoch);
+}
 int minuteOfWeek(uint64_t now) {
-  return (baseMinute + (now - clockEpoch) / 60000) % (7 * 1440);
+  return clockMs(now) / 60000 % (7 * 1440);
 }
 uint64_t nextSlot(uint64_t now) {
-  uint64_t elapsed = now - clockEpoch;
-  uint64_t sinceMidnight = (baseMinute * 60000ULL + elapsed) % 86400000ULL;
-  for (int hour : slots) {
-    uint64_t target = hour * 3600000ULL;
+  uint64_t sinceMidnight = clockMs(now) % 86400000ULL;
+  for (int i = 0; i < slotCount; ++i) {
+    uint64_t target = slots[i] * 60000ULL;
     if (target > sinceMidnight) return now + target - sinceMidnight;
   }
-  return now + 86400000ULL - sinceMidnight + slots[0] * 3600000ULL;
+  return now + 86400000ULL - sinceMidnight + slots[0] * 60000ULL;
 }
 void enterProgram(int next, uint64_t now) {
   program = (Program)next;
@@ -150,6 +155,56 @@ bool saveSeconds(uint32_t seconds) {
   return LittleFS.rename(temp, recordPath);
 }
 
+// Keep the schedule separate from the active timer. A damaged schedule
+// must never prevent a saved lock from resuming. No clock value goes to flash.
+const char* slotPath = "/phone-slots";
+bool slotsStored = false;
+bool validSlots(const uint16_t* values, int count) {
+  if (count < 1 || count > maxSlots) return false;
+  for (int i = 0; i < count; ++i) {
+    if (values[i] >= 1440 || (i && values[i] <= values[i - 1])) return false;
+  }
+  return true;
+}
+bool readSlots(const char* path, uint16_t* values) {
+  File f = LittleFS.open(path, "r");
+  uint16_t data[2 * (maxSlots + 1)];
+  if (!f || f.size() != sizeof(data) || f.read((uint8_t*)data, sizeof(data)) != sizeof(data)) return false;
+  for (int i = 0; i <= maxSlots; ++i) {
+    if (data[i + maxSlots + 1] != (uint16_t)~data[i]) return false;
+  }
+  if (!validSlots(data + 1, data[0])) return false;
+  memcpy(values, data, sizeof(data) / 2);
+  return true;
+}
+bool restoreSlots() {
+  if (!LittleFS.exists(slotPath)) return true;
+  uint16_t values[maxSlots + 1];
+  if (!readSlots(slotPath, values)) return false;
+  slotCount = values[0];
+  memcpy(slots, values + 1, sizeof(slots));
+  slotsStored = true;
+  return true;
+}
+bool storeSlots(const uint16_t* values, int count) {
+  if (slotsStored && count == slotCount && !memcmp(slots, values, count * sizeof(*values))) return true;
+  const char* temp = "/phone-slots.tmp";
+  uint16_t data[2 * (maxSlots + 1)] = {};
+  data[0] = count;
+  memcpy(data + 1, values, count * sizeof(*values));
+  for (int i = 0; i <= maxSlots; ++i) data[i + maxSlots + 1] = (uint16_t)~data[i];
+  File f = LittleFS.open(temp, "w");
+  if (!f || f.write((const uint8_t*)data, sizeof(data)) != sizeof(data)) return false;
+  f.close();
+  uint16_t check[maxSlots + 1];
+  if (!readSlots(temp, check) || memcmp(check, data, sizeof(check))) return false;
+  if (!LittleFS.rename(temp, slotPath)) return false;
+  slotCount = count;
+  memcpy(slots, data + 1, sizeof(slots));
+  slotsStored = true;
+  return true;
+}
+
 void showNotice(const char* message, uint64_t now) {
   notice = message;
   noticeUntil = now + 2000;
@@ -186,6 +241,7 @@ void releaseLock() {
 void requestLock(uint64_t now) {
   if (program == SET_CLOCK) {
     baseMinute = (editDay * 24 + editHour) * 60 + editMinute;
+    baseSecond = 0;
     clockEpoch = now;
     clockSet = true;
     enterProgram(PERIOD, now);
@@ -318,6 +374,106 @@ void processButton(int key, uint64_t now) {
   }
 }
 
+// USB CDC, 115200 baud. The Arduino core starts Serial before setup.
+// PL15 GET returns the clock (seconds since Monday or -1) and daily minutes.
+// PL15 SET 28830 480 600 900 1020 sets Monday 08:00:30 and four daily times.
+const char* wiringName = "R2";
+int decimalField(const char*& p, int limit) {
+  if (*p < '0' || *p > '9') return -1;
+  int value = 0;
+  while (*p >= '0' && *p <= '9') {
+    value = value * 10 + (*p++ - '0');
+    if (value > limit) return -1;
+  }
+  return value;
+}
+const char* applySettings(const char* line, uint64_t now) {
+  if (phase == FAULT) return "STORAGE";
+  if (phase != OPEN) return "BUSY";
+  if (!strcmp(line, "PL15 GET")) return nullptr;
+  if (strncmp(line, "PL15 SET ", 9)) return "INVALID";
+  const char* p = line + 9;
+  int seconds = decimalField(p, 604799);
+  if (seconds < 0) return "INVALID";
+  uint16_t values[maxSlots];
+  int count = 0;
+  while (*p) {
+    if (*p++ != ' ' || count >= maxSlots) return "INVALID";
+    int value = decimalField(p, 1439);
+    if (value < 0) return "INVALID";
+    values[count++] = value;
+  }
+  if (!validSlots(values, count)) return "INVALID";
+  if (held) return "BUSY";
+  for (int pin : keys) if (digitalRead(pin) == LOW) return "BUSY";
+  if (!storeSlots(values, count)) return "STORAGE";
+  baseMinute = seconds / 60;
+  baseSecond = seconds % 60;
+  clockEpoch = now;
+  clockSet = true;
+  resetGestures();
+  enterProgram(PERIOD, now);
+  return nullptr;
+}
+void sendSettings(const char* error) {
+  // At most 64 bytes including LF, even for eight four-digit slots.
+  char reply[65];
+  int n;
+  if (error) n = snprintf(reply, sizeof(reply), "PL15 ERR %s", error);
+  else {
+    int seconds = clockSet ? (int)(clockMs(nowMs()) / 1000 % 604800) : -1;
+    n = snprintf(reply, sizeof(reply), "PL15 OK %s %d", wiringName, seconds);
+    for (int i = 0; i < slotCount; ++i)
+      n += snprintf(reply + n, sizeof(reply) - n, " %d", (int)slots[i]);
+  }
+  reply[n++] = '\n';
+  Serial.write((const uint8_t*)reply, n);
+}
+void serviceSerial(uint64_t now) {
+  static char line[64];
+  static int used = 0;
+  static bool invalid = false;
+  static uint64_t lastByte;
+  static Phase previous = OPEN;
+  bool canceled = previous == CONFIRM && phase == OPEN;
+  if (phase != previous) {
+    used = 0;
+    invalid = false;
+    previous = phase;
+  }
+  if (phase == LOCKED) return;  // TinyUSB is shut down, including its queues.
+  if (!Serial || canceled) {
+    used = 0;
+    invalid = false;
+    int buffered = Serial.available();
+    while (buffered-- > 0) Serial.read();
+    return;
+  }
+  // One bounded line per pass. Do not block timer or button handling on a host.
+  if (Serial.availableForWrite() < 64) return;
+  if ((used || invalid) && now - lastByte > 1500) {
+    used = 0;
+    invalid = false;
+    sendSettings("TIMEOUT");
+    return;
+  }
+  for (int i = 0; i < 64; ++i) {
+    int c = Serial.read();
+    if (c < 0) return;
+    lastByte = now;
+    if (c == '\n') {
+      if (used && line[used - 1] == '\r') --used;
+      line[used] = 0;
+      sendSettings(invalid ? "INVALID" : applySettings(line, now));
+      used = 0;
+      invalid = false;
+      return;
+    }
+    if ((c < 32 && c != '\r') || c > 126 || used >= (int)sizeof(line) - 1) invalid = true;
+    else line[used++] = (char)c;
+  }
+}
+
 // LCD1602: two 16-cell rows, seven custom glyphs. Slot 7 is shared between
 // the moon during a lock and the animated Test indicator during setup.
 uint8_t menuIcon[8] = {0, 31, 0, 31, 0, 31, 0, 0};
@@ -394,13 +550,15 @@ void renderLCD(uint64_t now) {
     else {
       int m = minuteOfWeek(now);
       int target = minuteOfWeek(nextSlot(now));
-      snprintf(detail, 17, "%s %02d:%02d>%02d:00", days[m / 1440], m / 60 % 24, m % 60, target / 60 % 24);
+      snprintf(detail, 17, "%s %02d:%02d>%02d:%02d", days[m / 1440], m / 60 % 24, m % 60, target / 60 % 24, target % 60);
     }
   } else {
     unsigned s = locked ? secondsLeft(now) : minutes * 60U;
     if (program == PERIOD) {
-      if (clockSet) snprintf(detail, 17, "%02d:00  ", minuteOfWeek(deadlineMs) / 60 % 24);
-      else strcpy(detail, "Resume ");
+      if (clockSet) {
+        int target = minuteOfWeek(deadlineMs);
+        snprintf(detail, 17, "%02d:%02d  ", target / 60 % 24, target % 60);
+      } else strcpy(detail, "Resume ");
     } else {
       snprintf(detail, 17, "%3ud ", s / 86400);
       const int columns[] = {9, 6, 2};
@@ -448,6 +606,7 @@ void setup() {
     phase = ready ? OPEN : FAULT;
     usbData(true);
   }
+  if (ready && !restoreSlots() && !seconds) showNotice("Default times", nowMs());
   Wire.setSDA(lcdSda);
   Wire.setSCL(lcdScl);
   // Bound I2C waits so a stuck LCD cannot starve the lock watchdog.
@@ -466,6 +625,7 @@ void loop() {
   }
   processButton(readButton(now), now);
   if (phase == CONFIRM && now >= confirmEnd) confirmLock(now);
+  serviceSerial(now);
   if (phase == LOCKED && now >= nextSave) {
     bool saved = saveSeconds(secondsLeft(now));
     nextSave = now + (saved ? 300000 : 30000);

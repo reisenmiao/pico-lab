@@ -16,8 +16,8 @@
   const modelControl = get('model-control'), modelPane = get('model-pane');
   const assembly = get('pcb-assembly');
   const wiringPanel = get('timer-wiring');
-  const timerVersion = 'lock-programs-1';
-  const timerAsset = path => wiring ? path + '?v=lock-moon-1' : path;
+  const timerVersion = 'lock-clock-1';
+  const timerAsset = path => wiring ? path + '?v=lock-clock-1' : path;
   const wiringKey = 'pico-course:timer-wiring';
   const wiringProfiles = {
     r2: {
@@ -271,7 +271,7 @@
     get('circuit-title').textContent = wiring ? 'Timer phone lock · ' + wiring.label + ' wiring' : subject;
     let note = '';
     if (wiring) {
-      note = 'Use the ' + wiring.label + ' firmware. While unlocked, double-tap B1 to cycle through Normal, Set time and Period. Hold B1 for 2 seconds to toggle Test. Tap B1 to select a field and B2/B3 to adjust it. B4 saves the clock or starts a lock. While locked, B2 adds time in Normal and B3 puts the LCD to sleep. Press any button to wake it. In Test, tap B4 three times to unlock early.';
+      note = 'Use the ' + wiring.label + ' firmware. Open Time & period to set the clock and daily unlock times over USB. While unlocked, double-tap B1 to cycle through Normal, Set time and Period. Hold B1 for 2 seconds to toggle Test. Tap B1 to select a field and B2/B3 to adjust it. B4 saves the clock or starts a lock. While locked, B2 adds time in Normal and B3 puts the LCD to sleep. Press any button to wake it. In Test, tap B4 three times to unlock early.';
     } else if (figure === 'arduino-gearmotor') {
       note = 'Click the wiring diagram to enlarge it. Mount the driver component-side up with its GND pair in column 27. Power the Adafruit 6092 by USB-C. Its 4.5V terminal feeds both VIN and the diode to Pico VSYS. Leave the LiPo disconnected. With the two motor tabs facing you, connect the left tab to J32 (AOUT1) and the right to J31 (AOUT2). Swapping the wires reverses rotation. Leave the shaft clear for the half-second test.';
     } else if (figure === 'arduino-battery-power') {

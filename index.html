@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=compile-checkmark-1">
-<script defer src="pico-catalog.js?v=lock-moon-1"></script><script defer src="pico-course.js?v=lock-moon-1"></script>
+<link rel="stylesheet" href="pico-course.css?v=lock-clock-1">
+<script defer src="pico-catalog.js?v=lock-clock-1"></script><script defer src="pico-course.js?v=lock-clock-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -34,6 +34,9 @@
           <label><input type="radio" name="wiring" value="r2" checked><span>R2</span></label>
         </div>
       </div>
+      <button id="open-period" type="button" aria-haspopup="dialog" aria-controls="period-panel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Time &amp; period
+      </button>
       <div id="wiring-pins" role="status" aria-atomic="true">
         <span>Buttons <b id="button-pins"></b></span>
         <span>LCD <b id="lcd-pins"></b></span>
@@ -173,6 +176,51 @@
   <p id="usb-status" role="status" hidden></p>
 </dialog>
 
+<dialog id="period-panel" aria-labelledby="period-heading">
+  <div class="period-row">
+    <div><small>Chapter 15 · <span id="period-board"></span></small>
+      <h2 id="period-heading">Time &amp; period</h2></div>
+    <button id="period-close" type="button" aria-label="Close time and period settings">×</button>
+  </div>
+  <div class="period-preview">
+    <div><small>Clock to send</small><span id="period-clock"></span></div>
+    <div><small>Next unlock</small><span id="period-next"></span></div>
+  </div>
+  <fieldset id="period-fields">
+    <legend>Set the clock</legend>
+    <div class="wiring-options">
+      <label><input type="radio" name="clock-source" value="computer" checked><span>Computer time</span></label>
+      <label><input type="radio" name="clock-source" value="manual"><span>Manual</span></label>
+    </div>
+    <div id="period-manual" hidden>
+      <label>Day<select id="period-day">
+        <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+        <option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option>
+      </select></label>
+      <label>Time<input id="period-time" type="time" required></label>
+    </div>
+    <div class="period-row">
+      <h3 id="period-label">Daily unlock times</h3>
+      <button type="button" id="period-defaults">Restore defaults</button>
+    </div>
+    <div id="period-slots" role="group" aria-labelledby="period-label"></div>
+    <button id="period-add" type="button">+ Add time</button>
+    <p id="period-invalid" role="alert"></p>
+  </fieldset>
+  <p>Apply selects Period. Press <b>B4</b> on the Pico to lock until the next listed time. The schedule survives a restart. Set the clock again after power loss.</p>
+  <div class="period-usb">
+    <p id="period-status" role="status"></p>
+    <div class="period-row">
+      <button type="button" id="period-read">Read Pico</button>
+      <button type="button" id="period-apply">Apply to Pico</button>
+    </div>
+    <details><summary>First setup or no response?</summary>
+      <p>Install the updated <a id="period-uf2" download></a> on your unlocked Pico or Pico H once. Copy it to RPI-RP2 in BOOTSEL mode. This replaces the current sketch.</p>
+      <p>Then connect the Pico normally with a USB data cable in Edge or Chrome. Close other serial monitors. Choose <b>Read Pico</b> to load its saved times before editing.</p>
+    </details>
+  </div>
+</dialog>
 <script defer src="pico-console.js?v=sweep-sheet-1"></script>
-<script defer src="pico-detect.js?v=lock-programs-1"></script>
+<script defer src="pico-detect.js?v=lock-clock-1"></script>
+<script defer src="pico-period.js?v=lock-clock-1"></script>
 </body></html>

@@ -145,6 +145,52 @@ html:has(.lesson-view.dragging) * {cursor:default}
   .wiring-options span {padding-inline:.65rem}
 }
 @media(forced-colors:active) {.wiring-options input:checked + span {outline:2px solid Highlight}}
+#open-period {display:flex;align-items:center;gap:.45rem;background:#edf3ee;font-size:.9rem;font-weight:600;min-height:38px;white-space:nowrap}
+#open-period svg {width:18px;height:18px}
+#open-period:hover,#period-panel button:enabled:hover {background:#e2efd2}
+#period-panel {width:min(510px,94vw);max-width:96vw;padding:clamp(1rem,4vw,1.55rem);border-radius:16px;box-shadow:0 16px 70px #112f3033}
+#period-panel :is(h2,h3,p) {margin:0}
+#period-panel h2 {font-size:1.55rem;letter-spacing:-.035em}
+#period-panel h3,#period-fields legend {font:650 1rem/1.35 "Segoe UI",sans-serif;padding:0}
+#period-panel p {font-size:.89rem;line-height:1.45;color:#455e58}
+#period-panel small {margin-bottom:.2rem}
+.period-row,.period-preview {display:flex;justify-content:space-between;align-items:center;gap:.5rem}
+#period-close,#period-slots button {padding:0;width:34px;height:34px;flex-shrink:0;font:1.4rem/1 "Segoe UI",sans-serif;color:#456159}
+.period-preview {background:var(--ink);border-radius:10px;padding:1rem 1.15rem;margin:1rem 0 1.2rem;color:white}
+.period-preview div {flex:1}
+.period-preview div + div {border-left:1px solid #547174;padding-left:1.3rem;color:var(--lime)}
+.period-preview small {color:#b6d2cc}
+.period-preview span {font:600 clamp(.91rem,4vw,1.24rem)/1.4 Consolas,monospace;white-space:nowrap}
+#period-fields {margin:0 0 .75rem;padding:0;min-width:0;border:none}
+#period-fields .wiring-options {margin:.6rem 0 .95rem}
+#period-fields .wiring-options label {flex:1}
+#period-fields .wiring-options span {padding:.52rem .1rem}
+#period-panel input[type=time],#period-panel select {width:100%;min-width:0;font:500 1rem/1.4 "Segoe UI",sans-serif;color:var(--ink);background:white;letter-spacing:normal;text-transform:none;padding:.46rem .6rem;border:1px solid #b6c8c0;border-radius:7px}
+#period-panel input[type=time]:focus-visible {outline:3px solid #e59528;outline-offset:1px}
+#period-manual,#period-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem .85rem;margin:.5rem 0}
+#period-manual :is(input,select) {margin-top:.35rem;display:block;height:42px}
+#period-slots div {display:flex;gap:.17rem;align-items:center}
+#period-slots button,#period-defaults,#period-add {border:0;background:transparent;color:#226451}
+#period-defaults,#period-add {padding:.33rem .25rem;font-size:.86rem;font-weight:600}
+#period-add {padding-inline:.5rem;background:#edf3ee}
+#period-panel #period-invalid,#period-panel [data-kind=error] {color:#a23022}
+#period-invalid:not(:empty) {margin-top:.4rem}
+.period-usb {border-top:1px solid #d5e0da;margin-top:.9rem;padding-top:.85rem}
+#period-panel [data-kind=success] {color:#116446;font-weight:600}
+.period-usb .period-row {margin:.75rem 0}
+.period-usb .period-row button {flex:1;min-height:42px;font-weight:600;font-size:.95rem}
+#period-panel #period-apply {background:var(--ink);color:white;border-color:var(--ink)}
+#period-panel #period-apply:enabled:hover {background:#26564e}
+.period-usb summary,.period-usb a {cursor:pointer;font-size:.88rem;color:#17664e;font-weight:600}
+#period-panel details p {margin-top:.5rem}
+@media(max-width:480px) {
+  #period-slots {grid-template-columns:1fr}
+  .period-preview {padding:.8rem}
+  .period-preview div + div {padding-left:.65rem}
+  #period-panel .period-row button {padding-inline:.3rem}
+  #period-manual {gap:.4rem}
+  #period-panel select {padding-inline:.25rem}
+}
 .viewer {position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0;gap:clamp(.65rem,2vw,2rem);padding:clamp(.6rem,2vh,1.5rem) clamp(.75rem,2vw,1.5rem);overflow:hidden;--sheet-ratio:.79}
 .viewer.split {grid-template-columns:repeat(var(--visible-panes),minmax(0,1fr))}
 .viewer-pane {container-type:size;display:grid;align-items:start;justify-items:center;min-width:0;min-height:0;--pager-height:38px}
