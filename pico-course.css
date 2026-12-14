@@ -213,12 +213,11 @@ html:has(.lesson-view.dragging) * {cursor:default}
 .circuit-paper {margin:0;grid-template-rows:auto minmax(0,1fr) auto;padding:clamp(5px,4cqw,26px);gap:clamp(3px,2cqw,16px)}
 .circuit-paper figcaption small {margin:0;color:#41714d;font-size:clamp(.56rem,3cqw,.8rem)}
 .circuit-paper figcaption strong {display:block;font-size:clamp(.75rem,5cqw,1.45rem);line-height:1.15}
-.circuit-paper a,.circuit-paper img {display:block;width:100%;height:100%;min-height:0}
+.diagram,.circuit-paper img {display:block;width:100%;height:100%;min-height:0}
 .circuit-paper img {object-fit:contain}
 .circuit-paper p {margin:0;font-size:clamp(.65rem,3cqw,.95rem)}
 .circuit-paper p a {display:inline;color:inherit;text-underline-offset:.15em}
 .period-paper {grid-template-rows:minmax(0,1fr)}
-.schematic-paper>a {cursor:zoom-in}
 .departing-paper {position:absolute;pointer-events:none;z-index:0}
 .pager {display:flex;justify-content:space-between;align-items:center;gap:.25rem;padding:0 .55rem}
 .pager button {padding:.2rem .45rem;font-size:.82rem}
@@ -268,4 +267,51 @@ html:has(.lesson-view.dragging) * {cursor:default}
     grid-template-columns:minmax(0,1fr);
     grid-template-rows:repeat(var(--visible-panes),minmax(max(420px,125vw),1fr));
   }
+}
+
+/* Enlarging uses the active sheet so USB controls and drafts keep working. */
+.expand-sheet,#focus-restore {display:flex;align-items:center;justify-content:center;gap:.45rem}
+.expand-sheet svg,#focus-restore svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.expand-sheet {position:absolute;top:7px;right:7px;padding:5px;border:1px solid #c5d5cf;background:#f8fbf9;color:#204e45;opacity:0;transition:opacity .15s}
+.viewer-paper:hover .expand-sheet,.expand-sheet:focus-visible {opacity:1}
+.expand-sheet:hover {background:var(--lime);border-color:#b7d05f}
+.viewer-paper:has(.source-code:not([hidden])) .expand-sheet {right:auto;left:6px;top:6px;color:white;background:#254448;border-color:#496166}
+.viewer-paper:has(.source-code:not([hidden])) .expand-sheet:hover {color:var(--lime)}
+.sketch-tools:has(.sheet-name:not([hidden])) {padding-left:22px}
+@media (hover:none) {
+  .expand-sheet {opacity:1}
+  .circuit-paper figcaption,#period-panel>small {padding-right:34px}
+}
+@container (max-width:295px) {
+  .viewer-paper:has(.source-code:not([hidden])) .expand-sheet {width:22px;height:22px;left:2px;top:4px;padding:2px}
+  .sketch-tools {padding-left:21px;gap:4px}
+}
+.viewer-paper {touch-action:manipulation}
+.diagram,#sheet,#blocks,#sweep-blocks {cursor:zoom-in}
+#sheet-focus {padding:0;max-width:none;max-height:none;width:min(96vw,1400px);height:96dvh;overflow:hidden;border-radius:10px;box-shadow:0 12px 64px #0f292b50}
+#sheet-focus[open] {display:grid;grid-template-rows:auto minmax(0,1fr);grid-template-columns:minmax(0,1fr);container-type:size}
+#sheet-focus::backdrop {background:#0d282cc9}
+#sheet-focus header {display:flex;align-items:center;gap:clamp(8px,2vw,24px);padding:9px 16px;color:white;background:var(--ink);border-bottom:1px solid #ffffff30}
+#focus-title {margin-right:auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#focus-image {color:#dcf4ed;font-size:.88rem;white-space:nowrap;text-underline-offset:.2em}
+#focus-restore {padding:6px 12px;font-size:.9rem;font-weight:600;background:#254448;color:white;border:1px solid #7d9692}
+#focus-restore:hover {color:var(--lime);border-color:var(--lime)}
+#sheet-focus .viewer-paper {width:100%;height:100%;aspect-ratio:auto;box-shadow:none;border-radius:0}
+#sheet-focus .expand-sheet {display:none}
+#sheet-focus :is(.diagram,#sheet,#blocks,#sweep-blocks) {cursor:zoom-out}
+#sheet-focus .source-code {font-size:clamp(.95rem,1.45cqw,1.2rem)}
+#sheet-focus:has(.period-paper) {width:min(96vw,960px)}
+#sheet-focus #period-panel {font-size:clamp(1rem,2cqw,1.2rem);padding:clamp(14px,4cqw,40px)}
+#sheet-focus #period-panel h2 {font-size:1.55em}
+#sheet-focus:has(.guide-paper) {width:min(96vw,max(900px,71dvh))}
+#sheet-focus .guide-paper .stage:has(#sheet:not([hidden])) {display:block;overflow:auto}
+#sheet-focus #sheet {height:auto}
+#sheet-focus:has(.circuit-paper) {width:min(96vw,1200px)}
+#sheet-focus .circuit-paper {overflow:auto;padding:clamp(12px,2.4cqw,32px);grid-template-rows:auto minmax(min(55vw,480px),1fr) auto}
+#sheet-focus .schematic-paper {grid-template-rows:auto minmax(min(92vw,700px),1fr) auto}
+@media(max-width:600px) {
+  #sheet-focus {height:100dvh;border-radius:0}
+  #sheet-focus[open]:has(.viewer-paper) {width:100vw}
+  #sheet-focus header {padding:8px 10px}
+  #focus-restore {padding:6px 9px}
 }

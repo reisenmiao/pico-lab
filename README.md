@@ -13,12 +13,13 @@ LittleFS and 4 KiB for EEPROM.
 
 ## Chapter 15 schematic and schedule
 
-[Open Electrical schematic and Time & period together](https://reisenmiao.github.io/pico-lab/?project=15&sheet=schematic,period).
+[Open Schematic and Pico Controller together](https://reisenmiao.github.io/pico-lab/?project=15&sheet=schematic,controller).
+Double-click a sheet to enlarge it. Double-click again or press Esc to restore the layout.
 Choose Original or R2 to see the matching Pico pins. Open Circuit for the
 breadboard view. For R2, Course files also contains the perfboard maps and build pack.
 
 Install the matching Original or R2 firmware once, then connect the unlocked Pico
-by USB. In desktop Chrome or Edge, open [Time & period](https://reisenmiao.github.io/pico-lab/?project=15&sheet=period)
+by USB. In desktop Chrome or Edge, open [Pico Controller](https://reisenmiao.github.io/pico-lab/?project=15&sheet=controller)
 and choose **Read Pico**. Use computer time or set a weekday and time manually.
 Choose one to eight daily unlock times and select **Apply to Pico**. The Pico
 switches to Period and waits for B4. Press B4 to lock until the next listed time.

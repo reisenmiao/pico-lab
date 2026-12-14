@@ -16,7 +16,7 @@
   const sweepControl = get('sweep-control');
   const wiringPanel = get('timer-wiring');
   const timerVersion = 'lock-clock-1';
-  const timerAsset = path => wiring ? path + '?v=lock-sheets-1' : path;
+  const timerAsset = path => wiring ? path + '?v=sheets-zoom-1' : path;
   const wiringKey = 'pico-course:timer-wiring';
   const wiringProfiles = {
     r2: {
@@ -46,7 +46,7 @@
     get('schematic-image').alt = wiring.label + ' wiring. Pico ' + wiring.buttons +
       ' connect to B1 through B4, SDA to ' + wiring.sda + ', SCL to ' + wiring.scl +
       ' and the SG90 signal to ' + wiring.servo + '. LCD and servo share USB VBUS and ground.';
-    get('schematic-image').src = get('schematic-link').href = timerAsset('assets/circuits/' + wiring.schematic);
+    get('schematic-image').src = timerAsset('assets/circuits/' + wiring.schematic);
   }
   wiringPanel.onchange = event => {
     if (!wiring || !event.target.checked) return;
@@ -80,6 +80,50 @@
   const viewer = examplePane.parentElement;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const papers = viewControls.map(control => paneFor(control).firstElementChild);
+  // Move the live sheet into a modal inside its own pane. The saved layout,
+  // editor, USB session and controller form all stay in place.
+  const focusView = get('sheet-focus');
+  const focusImage = get('focus-image');
+  function movePaper(paper, parent) {
+    if (parent.moveBefore) parent.moveBefore(paper, null);
+    else parent.append(paper);
+  }
+  function enlarge(paper, name) {
+    if (focusView.open) return;
+    paper.getAnimations().forEach(motion => motion.cancel());
+    const pane = paper.parentElement;
+    const image = paper.querySelector('.diagram:not([hidden]) img');
+    focusImage.hidden = !image;
+    if (image) focusImage.href = image.src;
+    get('focus-title').textContent = name;
+    pane.append(focusView);
+    focusView.showModal();
+    movePaper(paper, focusView);
+    focusView.onclose = () => {
+      movePaper(paper, pane);
+      document.body.append(focusView);
+    };
+  }
+  get('focus-restore').onclick = () => focusView.close();
+  papers.forEach((paper, i) => {
+    const toggle = viewControls[i].firstElementChild;
+    const expand = document.createElement('button');
+    expand.type = 'button';
+    expand.className = 'expand-sheet';
+    expand.title = 'Enlarge sheet (or double-click the sheet)';
+    expand.setAttribute('aria-haspopup', 'dialog');
+    expand.setAttribute('aria-label', 'Enlarge ' + toggle.textContent + ' sheet');
+    expand.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg>';
+    expand.onclick = () => enlarge(paper, toggle.textContent);
+    paper.append(expand);
+    paper.addEventListener('dblclick', event => {
+      if (event.target.closest('button, a, input, textarea, select, label, summary, [contenteditable]')) return;
+      event.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      if (focusView.open) focusView.close();
+      else enlarge(paper, toggle.textContent);
+    });
+  });
   sheet.addEventListener('load', () => {
     viewer.style.setProperty('--sheet-ratio', sheet.naturalWidth / sheet.naturalHeight);
     if (!guidePane.hidden) turnPage(sheet, guideDirection);
@@ -245,15 +289,13 @@
       ? 'Pico USB left, charger at J45–J52. Load to J55, diode I55 to I59 (band), J59 to J2 (VSYS), charger minus to J3 (GND). Two 10 kΩ resistors: H50 to H43 and F43 to F49. Wire I43 to I10 for GP26 (pin 31).'
       : figure === 'pinout' ? 'Pico GPIO pinout' : subject + ' breadboard wiring';
     circuitImage.alt = description;
-    get('circuit-original').href = src;
-    get('circuit-original').setAttribute('aria-label', 'Open full-size ' + circuitImage.alt);
     get('circuit-label').textContent = chapter ? 'Circuit / Project ' + String(chapter).padStart(2, '0') : 'Circuit / Setup';
     get('circuit-title').textContent = wiring ? 'Timer phone lock · ' + wiring.label + ' wiring' : subject;
     let note = '';
     if (wiring) {
-      note = 'Use the ' + wiring.label + ' firmware. Open the Time & period sheet to set the clock and daily unlock times over USB. While unlocked, double-tap B1 to cycle through Normal, Set time and Period. Hold B1 for 2 seconds to toggle Test. Tap B1 to select a field and B2/B3 to adjust it. B4 saves the clock or starts a lock. While locked, B2 adds time in Normal and B3 puts the LCD to sleep. Press any button to wake it. In Test, tap B4 three times to unlock early.';
+      note = 'Use the ' + wiring.label + ' firmware. Open the Pico Controller sheet to set the clock and daily unlock times over USB. While unlocked, double-tap B1 to cycle through Normal, Set time and Period. Hold B1 for 2 seconds to toggle Test. Tap B1 to select a field and B2/B3 to adjust it. B4 saves the clock or starts a lock. While locked, B2 adds time in Normal and B3 puts the LCD to sleep. Press any button to wake it. In Test, tap B4 three times to unlock early.';
     } else if (figure === 'arduino-gearmotor') {
-      note = 'Click the wiring diagram to enlarge it. Mount the driver component-side up with its GND pair in column 27. Power the Adafruit 6092 by USB-C. Its 4.5V terminal feeds both VIN and the diode to Pico VSYS. Leave the LiPo disconnected. With the two motor tabs facing you, connect the left tab to J32 (AOUT1) and the right to J31 (AOUT2). Swapping the wires reverses rotation. Leave the shaft clear for the half-second test.';
+      note = 'Double-click the wiring diagram to enlarge it. Mount the driver component-side up with its GND pair in column 27. Power the Adafruit 6092 by USB-C. Its 4.5V terminal feeds both VIN and the diode to Pico VSYS. Leave the LiPo disconnected. With the two motor tabs facing you, connect the left tab to J32 (AOUT1) and the right to J31 (AOUT2). Swapping the wires reverses rotation. Leave the shaft clear for the half-second test.';
     } else if (figure === 'arduino-battery-power') {
       note = 'Unplug the battery and both USB cables before wiring. Hole numbers assume the Pico starts in column 1 and the charger header in J45. For an off-board charger, wire its BAT and G pads to columns 50 and 49 on the F–J side. Keep the servo and LCD 5 V rail separate. The second guide page explains the console reading.';
     } else if (track.value === 'python' && chapter === 1) {
@@ -384,7 +426,7 @@
     }
     let sheetParts = [], activeSketch = '';
     let consoleOutput = { open: false }, followLast = false;
-    let measuredText = '', measuredSize = '';
+    let measuredText = '', measuredSize = '', readingOffset;
     const drafts = new Map();
     let fileKey = '', editing = false, storedLocally = true;
     function setEditing(enabled) {
@@ -413,8 +455,10 @@
         beginEditing(pageStart());
       }
     };
+    let editDelay;
     code.onclick = event => {
-      if (event.target !== code || !fileKey) return;
+      clearTimeout(editDelay);
+      if (event.detail > 1 || event.target !== code || !fileKey) return;
       const selection = window.getSelection();
       if (selection && !selection.isCollapsed && code.contains(selection.anchorNode)) return;
       const start = pageStart();
@@ -425,7 +469,14 @@
       if (sheetParts.length > 1 && node !== code.firstChild) return;
       const withinPage = node === code.firstChild && node?.nodeType === Node.TEXT_NODE
         ? offset : chunks[chunk].length;
-      beginEditing(Math.min(start + withinPage, editor.value.length));
+      // A double-click enlarges the sheet before the editor replaces the preview.
+      const current = fileKey, inFocus = focusView.open;
+      editDelay = setTimeout(() => {
+        if (fileKey === current && !pane.hidden && !code.hidden && pageStart() === start &&
+            inFocus === focusView.open && !document.querySelector('dialog[open]:not(#sheet-focus)')) {
+          beginEditing(Math.min(start + withinPage, editor.value.length));
+        }
+      }, 320);
     };
     editor.oninput = () => {
       if (!fileKey) return;
@@ -479,7 +530,11 @@
         if (consoleOutput.text) sheetParts.push({ text: '\n' + consoleOutput.text, kind: 'span' });
       }
       const text = sheetParts.map(part => part.text).join('');
-      const size = code.clientWidth + '/' + code.clientHeight;
+      if (!code.clientWidth || !code.clientHeight) return;
+      const size = code.clientWidth + '/' + code.clientHeight + '/' + getComputedStyle(code).fontSize;
+      // Anchor by text position across size changes, even when page counts change.
+      if (reveal || !text.startsWith(measuredText)) readingOffset = undefined;
+      else if (size !== measuredSize && chunks.length) readingOffset ??= pageStart();
       // Appended output can only change the final page and the pages after it.
       let offset = measuredText.length;
       if (size !== measuredSize || !chunks.length || !text.startsWith(measuredText)) {
@@ -514,9 +569,10 @@
       }
       if (!chunks.length) chunks.push('');
       if (followLast) chunk = chunks.length - 1;
-      else if (reveal) {
+      else if (reveal || readingOffset !== undefined) {
         let end = 0;
-        chunk = chunks.findIndex(part => (end += part.length) > messageStart);
+        const target = reveal ? messageStart : readingOffset;
+        chunk = chunks.findIndex(part => (end += part.length) > target);
         if (chunk < 0) chunk = chunks.length - 1;
       } else chunk = Math.min(chunk, chunks.length - 1);
       showCode();
@@ -533,6 +589,7 @@
       const nextKey = isCode ? 'pico-course:draft:' + track.value + '/' + file.file + revision : '';
       if (fileKey !== nextKey) {
         chunk = 0;
+        readingOffset = undefined;
         fileKey = nextKey;
         followLast = false;
         if (consoleOutput.open) window.picoConsole?.hide();
@@ -582,6 +639,7 @@
     });
     function moveCodePage(page, follow = false) {
       const direction = Math.sign(page - chunk);
+      readingOffset = undefined;
       followLast = follow;
       chunk = page;
       showCode();
@@ -692,6 +750,7 @@
       material.selectedIndex = Math.max(0, mainFile);
       exampleControl.hidden = examples.length === 0;
       exampleButton.textContent = track.value === 'piper' ? 'Blocks' : 'Code';
+      examplePane.querySelector('.expand-sheet').setAttribute('aria-label', 'Enlarge ' + exampleButton.textContent + ' sheet');
       exampleGrip.setAttribute('aria-label', 'Move ' + exampleButton.textContent.toLowerCase() + ' pane');
     }
     get('downloads').replaceChildren();
@@ -705,7 +764,7 @@
       get('downloads').append(link);
     }
     if (wiring) {
-      download('Electrical schematic · ' + wiring.label, '../circuits/' + wiring.schematic);
+      download('Schematic · ' + wiring.label, '../circuits/' + wiring.schematic);
       if (wiringId === 'r2') {
         download('Perfboard placement', '../circuits/project-15-r2-top.svg');
         download('Perfboard solder-side wiring', '../circuits/project-15-r2-bottom.svg');
@@ -870,7 +929,7 @@
     } else if (project === '15') {
       const byName = { pdf: guideControl, code: exampleControl, test: exampleControl, circuit: circuitControl,
         schematic: schematicControl, pcb: schematicControl, '3d-pcb': schematicControl,
-        period: periodControl, time: periodControl };
+        controller: periodControl, period: periodControl, time: periodControl };
       const names = timeLink ? ['period'] : (url.searchParams.get('sheet') || '').split(',');
       if (names.every(name => Object.hasOwn(byName, name))) {
         openSheets.clear();

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=lock-sheets-1">
+<link rel="stylesheet" href="pico-course.css?v=sheets-zoom-1">
 <script defer src="pico-catalog.js?v=lock-clock-1"></script>
-<script defer src="pico-period.js?v=lock-sheets-1"></script>
-<script defer src="pico-course.js?v=lock-sheets-1"></script>
+<script defer src="pico-period.js?v=sheets-zoom-1"></script>
+<script defer src="pico-course.js?v=sheets-zoom-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -58,12 +58,12 @@
         <button class="view-grip" type="button" aria-label="Move circuit pane" aria-controls="circuit-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
       </div>
       <div class="lesson-view" id="schematic-control" hidden>
-        <button id="show-schematic" type="button" aria-pressed="false" aria-controls="schematic-pane">Electrical schematic</button>
-        <button class="view-grip" type="button" aria-label="Move electrical schematic sheet" aria-controls="schematic-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
+        <button id="show-schematic" type="button" aria-pressed="false" aria-controls="schematic-pane">Schematic</button>
+        <button class="view-grip" type="button" aria-label="Move schematic sheet" aria-controls="schematic-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
       </div>
       <div class="lesson-view" id="period-control" hidden>
-        <button id="show-period" type="button" aria-pressed="false" aria-controls="period-pane">Time &amp; period</button>
-        <button class="view-grip" type="button" aria-label="Move time &amp; period sheet" aria-controls="period-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
+        <button id="show-period" type="button" aria-pressed="false" aria-controls="period-pane">Pico Controller</button>
+        <button class="view-grip" type="button" aria-label="Move Pico Controller sheet" aria-controls="period-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
       </div>
       <div class="lesson-view" id="sweep-control" hidden>
         <button id="show-sweep" type="button" aria-pressed="false" aria-controls="sweep-pane">SG90 sweep</button>
@@ -130,18 +130,18 @@
       </footer>
     </div>
   </section>
-  <section class="viewer-pane" id="schematic-pane" aria-label="Electrical schematic" hidden>
+  <section class="viewer-pane" id="schematic-pane" aria-label="Schematic" hidden>
     <figure class="viewer-paper circuit-paper schematic-paper">
-      <figcaption><small>Electrical schematic / Project 15</small><strong id="schematic-title"></strong></figcaption>
-      <a id="schematic-link" target="_blank" rel="noopener" title="Open the full-size electrical schematic" aria-label="Open full-size electrical schematic"><img id="schematic-image" alt=""></a>
+      <figcaption><small>Schematic / Project 15</small><strong id="schematic-title"></strong></figcaption>
+      <div class="diagram"><img id="schematic-image" alt=""></div>
       <p>Each button connects its GPIO to ground when pressed. Use 3.3 V pull-ups on SDA and SCL or a bidirectional level shifter for a 5 V bus. Check that USB can supply the servo current.</p>
     </figure>
   </section>
-  <section class="viewer-pane" id="period-pane" aria-label="Time &amp; period" hidden>
+  <section class="viewer-pane" id="period-pane" aria-label="Pico Controller" hidden>
     <div class="viewer-paper period-paper">
       <div id="period-panel" role="region" aria-labelledby="period-heading" tabindex="0">
         <small>Project 15 / <span id="period-board"></span></small>
-        <h2 id="period-heading">Time &amp; period</h2>
+        <h2 id="period-heading">Pico Controller</h2>
         <div class="period-preview">
           <div><small>Clock to send</small><span id="period-clock"></span></div>
           <div><small>Next unlock</small><span id="period-next"></span></div>
@@ -185,13 +185,23 @@
   <section class="viewer-pane" id="circuit-pane" aria-label="Chapter circuit" hidden>
     <figure class="viewer-paper circuit-paper">
       <figcaption><small id="circuit-label"></small><strong id="circuit-title"></strong></figcaption>
-      <a id="circuit-original" target="_blank" rel="noopener" title="Open full-size diagram in a new tab"><img id="circuit-image" alt=""></a>
+      <div id="circuit-original" class="diagram"><img id="circuit-image" alt=""></div>
       <iframe id="kit-wiring" title="Wiring in the local kit manual" hidden></iframe><p id="circuit-note" hidden></p>
     </figure>
   </section>
 </div>
 </div>
 </section></main>
+<dialog id="sheet-focus" aria-labelledby="focus-title">
+  <header>
+    <strong id="focus-title"></strong>
+    <a id="focus-image" target="_blank" rel="noopener" hidden>Open image ↗</a>
+    <button id="focus-restore" type="button" title="Restore layout (Esc)" autofocus>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h6V3m6 0v6h6M3 15h6v6m6 0v-6h6"/></svg>
+      Restore
+    </button>
+  </header>
+</dialog>
 <dialog id="files-panel" aria-labelledby="files-title">
   <form method="dialog"><h2 id="files-title">Course files</h2><button aria-label="Close course files">Close</button></form><div id="downloads"></div>
   <section class="kit-files"><h3>Starter kit materials</h3>
