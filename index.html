@@ -3,10 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=sheets-zoom-1">
-<script defer src="pico-catalog.js?v=lock-clock-1"></script>
-<script defer src="pico-period.js?v=sheets-zoom-1"></script>
-<script defer src="pico-course.js?v=sheets-zoom-1"></script>
+<link rel="stylesheet" href="pico-course.css?v=clock-sim-1">
+<script defer src="pico-catalog.js?v=lock-clock-2"></script>
+<script defer src="pico-period.js?v=clock-sim-1"></script>
+<script defer src="sim-lcd.js?v=clock-sim-1"></script>
+<script defer src="pico-simulator.js?v=clock-sim-1"></script>
+<script defer src="pico-course.js?v=clock-sim-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -64,6 +66,10 @@
       <div class="lesson-view" id="period-control" hidden>
         <button id="show-period" type="button" aria-pressed="false" aria-controls="period-pane">Pico Controller</button>
         <button class="view-grip" type="button" aria-label="Move Pico Controller sheet" aria-controls="period-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
+      </div>
+      <div class="lesson-view" id="simulator-control" hidden>
+        <button id="show-simulator" type="button" aria-pressed="false" aria-controls="simulator-pane">Simulator</button>
+        <button class="view-grip" type="button" aria-label="Move Simulator sheet" aria-controls="simulator-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
       </div>
       <div class="lesson-view" id="sweep-control" hidden>
         <button id="show-sweep" type="button" aria-pressed="false" aria-controls="sweep-pane">SG90 sweep</button>
@@ -167,7 +173,7 @@
           <button id="period-add" type="button">+ Add time</button>
           <p id="period-invalid" role="alert"></p>
         </fieldset>
-        <p>After applying, press <b>B4</b> to lock until the next listed time. Set the clock again after a restart. The Pico keeps your schedule.</p>
+        <p>After applying, press <b>B4</b> to lock until the next listed time. After a restart, <b>?</b> marks the last saved time. Check it with B4 or apply the clock again. The Pico keeps your schedule.</p>
         <div class="period-usb">
           <p id="period-status" role="status"></p>
           <div class="period-row">
@@ -177,6 +183,64 @@
           <details><summary>First setup or no response?</summary>
             <p>Install the updated <a id="period-uf2" download></a> on your unlocked Pico or Pico H once. Copy it to RPI-RP2 in BOOTSEL mode. This replaces the current sketch.</p>
             <p>Then connect the Pico normally with a USB data cable in Edge or Chrome. Close other serial monitors. Choose <b>Read Pico</b> to load its saved times before editing.</p>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section class="viewer-pane" id="simulator-pane" aria-label="Simulator" hidden>
+    <div class="viewer-paper simulator-paper">
+      <div id="sim-panel" role="region" aria-labelledby="sim-heading" tabindex="0">
+        <small>Project 15 / <span id="sim-board"></span></small>
+        <div class="sim-row">
+          <h2 id="sim-heading">Simulator</h2>
+          <button type="button" id="sim-restart" title="Restart the virtual Pico from its last save" disabled>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5v6h6M4 11a8 8 0 1 1 2 7"/></svg>Restart
+          </button>
+        </div>
+        <p id="sim-loading" role="status">Loading the virtual Pico&#8230;</p>
+        <button type="button" id="sim-retry" hidden>Try again</button>
+        <div id="sim-body" hidden>
+          <div class="sim-device">
+            <div class="sim-row">
+              <strong id="sim-latch" role="status"></strong>
+              <span id="sim-clock"></span>
+            </div>
+            <div class="sim-glass"><canvas id="sim-lcd" width="1600" height="340" role="img" aria-label="Virtual LCD1602"></canvas></div>
+            <div id="sim-keys" role="group" aria-label="Pico buttons">
+              <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>B1</span> <b>Select</b></button>
+              <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg><span>B2</span> <b>Increase</b></button>
+              <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="sim-minus" d="M4 12h16"/></svg><span>B3</span> <b>Decrease</b></button>
+              <button type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path id="sim-lock" d="M7 10V7a5 5 0 0 1 10 0"/></svg><span>B4</span> <b>Start</b></button>
+            </div>
+          </div>
+          <p id="sim-recovery" hidden>The <b>?</b> marks the last saved clock. Check the weekday and time before your next Period lock. In Period, press B4 to review, then B4 to confirm.</p>
+          <div class="sim-row">
+            <h3>Program</h3>
+            <button type="button" id="sim-test" aria-pressed="false" title="Simulate holding B1 for two seconds">Test mode</button>
+          </div>
+          <div class="sim-actions" id="sim-programs" role="group" aria-label="Select simulated program">
+            <button type="button">Normal</button>
+            <button type="button">Set time</button>
+            <button type="button">Period</button>
+          </div>
+          <p id="sim-hint"></p>
+          <h3>Advance time</h3>
+          <div class="sim-actions" role="group" aria-label="Advance simulation">
+            <button type="button" id="sim-five">+5 s</button>
+            <button type="button" id="sim-minute">+1 min</button>
+            <button type="button" id="sim-unlock">To unlock</button>
+          </div>
+          <div class="sim-settings">
+            <button type="button" id="sim-import">Use controller settings</button>
+            <p id="sim-status" role="status"></p>
+          </div>
+          <details>
+            <summary>How to use the simulator</summary>
+            <p>Double-tap B1 to change programs while unlocked. Hold B1 for two seconds to toggle Test. In Test, tap B4 three times while locked to release early.</p>
+            <p>Restart reloads the virtual Pico&#8217;s last save. It saves when you set the clock, lock, extend a timer, unlock, and every five minutes while locked.</p>
+            <p>This runs the bundled Chapter 15 program. Changes in Code and your physical Pico are separate.</p>
+            <button type="button" id="sim-reset">Clear simulation</button>
           </details>
         </div>
       </div>

@@ -70,13 +70,13 @@ uint32_t secondsLeft(uint64_t now) {
 }
 
 // A monotonic software clock with a weekday, independent of the Normal timer.
-// The original Pico has no backup clock. After reboot, require a fresh setting.
+// Restore a checkpoint after reboot. Elapsed time without power is unknown.
 const char* days[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
 // Daily unlock times are minutes after midnight, always in ascending order.
 const int maxSlots = 8;
 uint16_t slots[maxSlots] = {480, 600, 900, 1020};
 int slotCount = 4;
-bool clockSet = false;
+bool clockSet = false, clockRecovered = false, clockEdited = false;
 uint64_t clockEpoch;
 int baseMinute, baseSecond, editDay, editHour, editMinute;
 uint64_t clockMs(uint64_t now) {
@@ -93,22 +93,27 @@ uint64_t nextSlot(uint64_t now) {
   }
   return now + 86400000ULL - sinceMidnight + slots[0] * 60000ULL;
 }
+void loadClockFields(uint64_t now) {
+  int m = clockSet ? minuteOfWeek(now) : 0;
+  editDay = m / 1440;
+  editHour = (m / 60) % 24;
+  editMinute = m % 60;
+}
 void enterProgram(int next, uint64_t now) {
   program = (Program)next;
   field = 0;
   pendingTap = false;
   noticeUntil = 0;
   if (program == SET_CLOCK) {
-    int m = clockSet ? minuteOfWeek(now) : 0;
-    editDay = m / 1440;
-    editHour = (m / 60) % 24;
-    editMinute = m % 60;
+    clockEdited = false;
+    loadClockFields(now);
   }
 }
 void changeField(int delta) {
   if (program == NORMAL_TIMER) {
     minutes = std::clamp(minutes + delta * steps[field], 1, (int)maxMinutes);
   } else if (program == SET_CLOCK) {
+    clockEdited = true;
     int* values[] = {&editDay, &editHour, &editMinute};
     const int count[] = {7, 24, 60};
     int& v = *values[field];
@@ -134,13 +139,25 @@ bool restoreSeconds(uint32_t &seconds) {
   if (!LittleFS.exists(recordPath)) return true;
   File f = LittleFS.open(recordPath, "r");
   Record r;
-  if (!f || f.size() != sizeof(r) || f.read((uint8_t*)&r, sizeof(r)) != sizeof(r)) return false;
+  if (!f || (f.size() != sizeof(r) && f.size() != 2 * sizeof(r))) return false;
+  if (f.read((uint8_t*)&r, sizeof(r)) != sizeof(r)) return false;
   uint32_t duration = r.value & ~(testFlag | periodFlag);
   if (r.inverse != ~r.value || duration > maxMinutes * 60U) return false;
   if ((r.value & periodFlag) && duration > 86400) return false;
   seconds = duration;
   testMode = seconds && (r.value & testFlag);
   program = seconds && (r.value & periodFlag) ? PERIOD : NORMAL_TIMER;
+  // Older saves contain only the timer. A damaged clock must not cancel a lock.
+  if (f.size() == 2 * sizeof(r) && f.read((uint8_t*)&r, sizeof(r)) == sizeof(r)) {
+    uint32_t t = r.value & ~periodFlag;
+    if (r.inverse == ~r.value && t < 604800) {
+      baseMinute = t / 60;
+      baseSecond = t % 60;
+      clockEpoch = nowMs();
+      clockRecovered = clockSet = true;
+      if (!seconds && (r.value & periodFlag)) program = PERIOD;
+    }
+  }
   return true;
 }
 bool saveSeconds(uint32_t seconds) {
@@ -151,12 +168,18 @@ bool saveSeconds(uint32_t seconds) {
   const char* temp = "/phone-timer.tmp";
   File f = LittleFS.open(temp, "w");
   if (!f || f.write((const uint8_t*)&r, sizeof(r)) != sizeof(r)) return false;
+  if (clockSet) {
+    uint32_t t = clockMs(nowMs()) / 1000 % 604800;
+    if (program == PERIOD) t |= periodFlag;
+    Record clockRecord = {t, ~t};
+    if (f.write((const uint8_t*)&clockRecord, sizeof(clockRecord)) != sizeof(clockRecord)) return false;
+  }
   f.close();
   return LittleFS.rename(temp, recordPath);
 }
 
 // Keep the schedule separate from the active timer. A damaged schedule
-// must never prevent a saved lock from resuming. No clock value goes to flash.
+// must never prevent a saved lock from resuming.
 const char* slotPath = "/phone-slots";
 bool slotsStored = false;
 bool validSlots(const uint16_t* values, int count) {
@@ -231,8 +254,9 @@ void beginLock(uint64_t now) {
 }
 void releaseLock() {
   watchdog_disable();
-  latch.writeMicroseconds(unlockedUs);
+  // Commit the clock and cleared countdown before moving the servo.
   phase = saveSeconds(0) ? OPEN : FAULT;
+  latch.writeMicroseconds(unlockedUs);
   field = 0;  // A new timer always starts with minute adjustments.
   resetGestures();
   setScreen(true);
@@ -240,16 +264,21 @@ void releaseLock() {
 }
 void requestLock(uint64_t now) {
   if (program == SET_CLOCK) {
-    baseMinute = (editDay * 24 + editHour) * 60 + editMinute;
-    baseSecond = 0;
-    clockEpoch = now;
-    clockSet = true;
+    // Reviewing the clock without edits must not rewind to a frozen minute.
+    if (!clockSet || clockEdited) {
+      baseMinute = (editDay * 24 + editHour) * 60 + editMinute;
+      baseSecond = 0;
+      clockEpoch = now;
+      clockSet = true;
+    }
+    clockRecovered = false;
     enterProgram(PERIOD, now);
+    if (!saveSeconds(0)) showNotice("Clock not saved", now);
     return;
   }
   confirmEnd = now + 5000;
   if (program == PERIOD) {
-    if (!clockSet) { enterProgram(SET_CLOCK, now); return; }
+    if (!clockSet || clockRecovered) { enterProgram(SET_CLOCK, now); return; }
     deadlineMs = nextSlot(now);
     // Never silently move a near target to the following slot.
     if (deadlineMs <= confirmEnd) { showNotice("Too close", now); return; }
@@ -411,8 +440,10 @@ const char* applySettings(const char* line, uint64_t now) {
   baseSecond = seconds % 60;
   clockEpoch = now;
   clockSet = true;
+  clockRecovered = false;
   resetGestures();
   enterProgram(PERIOD, now);
+  if (!saveSeconds(0)) return "STORAGE";
   return nullptr;
 }
 void sendSettings(const char* error) {
@@ -529,6 +560,7 @@ void renderLCD(uint64_t now) {
   const char* names[] = {"Normal", "Set time", "Period"};
   char text[2][17] = {};
   snprintf(text[0], 17, "%-8s \x01 + - \x02", names[program]);
+  if (clockRecovered) text[0][8] = '?';
   if (locked) text[0][13] = 7;
   if (program == PERIOD) text[0][11] = ' ';
   if (program == PERIOD && !locked) text[0][13] = ' ';
@@ -542,6 +574,7 @@ void renderLCD(uint64_t now) {
   } else if (now < noticeUntil) {
     snprintf(detail, 17, "%.15s", notice);
   } else if (program == SET_CLOCK) {
+    if (!clockEdited) loadClockFields(now);
     snprintf(detail, 17, "%s %02d:%02d Save", days[editDay], editHour, editMinute);
     const int columns[] = {0, 5, 8};
     cursor = columns[field];

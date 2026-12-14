@@ -23,7 +23,35 @@ by USB. In desktop Chrome or Edge, open [Pico Controller](https://reisenmiao.git
 and choose **Read Pico**. Use computer time or set a weekday and time manually.
 Choose one to eight daily unlock times and select **Apply to Pico**. The Pico
 switches to Period and waits for B4. Press B4 to lock until the next listed time.
-The schedule survives a restart. Set the clock again after restarting.
+The clock continues across unlocks. The Pico saves it when you set the time,
+lock, extend the countdown, unlock and every five minutes while locked.
+The daily schedule is saved separately.
+
+After a restart, **?** on the LCD marks an approximate clock. It resumes
+from the last save and cannot include time spent without power. In Period,
+press B4 to review the weekday and time. Use B1 to select a field and B2/B3
+to adjust it. Press B4 to confirm, or use **Apply to Pico** to resync.
+The next B4 press starts a lock.
+
+## Chapter 15 simulator
+
+[Open Pico Controller and Simulator together](https://reisenmiao.github.io/pico-lab/?project=15&sheet=controller,simulator).
+The simulator runs the bundled sketch in your browser with a virtual LCD,
+buttons, clock and flash storage. It never writes to the physical Pico.
+The simulator uses the supplied program, independent of changes in Code.
+
+1. In Pico Controller choose a clock and daily times. In Simulator click
+   **Use controller settings**, then press B4 and **+5 s**.
+2. Click **To unlock** to advance to the scheduled release. The clock
+   continues and the LCD shows the following daily time.
+3. Use **Restart** to test clock recovery from virtual flash. **Clear
+   simulation** starts the current wiring profile from scratch. Reloading
+   the page clears both profiles.
+
+Run `node simulator/check.mjs` to test the simulator. After changing the
+sketch, rebuild `simulator/lock.wasm` with `python simulator/build.py`
+and Zig 0.13.0 on PATH. The test checks that Original and R2 continue to
+share program logic.
 
 ## Checking the compiler
 

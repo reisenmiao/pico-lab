@@ -99,7 +99,7 @@
   function parseReply(line) {
     const errors = {
       BUSY: 'Unlock the Pico and release all buttons before applying.',
-      STORAGE: 'The Pico could not save the schedule. Check its LittleFS partition.',
+      STORAGE: 'The Pico could not save the clock or schedule. Check its LittleFS partition.',
       INVALID: 'The Pico rejected these settings. Check the times and try again.',
       TIMEOUT: 'The USB transfer timed out. Try again.'
     };
@@ -212,12 +212,22 @@
     panel.scrollTop = 0;
     panel.querySelector('details').open = false;
     get('board').textContent = board;
-    get('uf2').href = 'assets/arduino/Project_15_Timer_Phone_Lock_' + board + '.uf2?v=lock-clock-1';
+    get('uf2').href = 'assets/arduino/Project_15_Timer_Phone_Lock_' + board + '.uf2?v=lock-clock-2';
     get('uf2').textContent = board + ' firmware (UF2)';
     status(navigator.serial ? 'Connect an unlocked Pico by USB. Read Pico loads its saved times.'
       : 'Use desktop Edge or Chrome with USB serial access to read or apply settings.');
     preview();
     timer = setInterval(preview, 1000);
   }
-  window.picoPeriod = {setSheet};
+  // Preview settings even with the sheet closed, without opening a USB port.
+  function settingsFor(wiring) {
+    const draft = drafts.get(wiring);
+    const seconds = board === wiring ? clock() : draft?.manual
+      ? draft.day * 86400 + minutes(draft.time) * 60 : localSeconds();
+    const times = board === wiring ? schedule()
+      : draft ? draft.values.map(minutes).sort((a, b) => a - b) : [...defaults];
+    if (!Number.isFinite(seconds) || times.some(Number.isNaN) || new Set(times).size !== times.length) return null;
+    return { seconds, times };
+  }
+  window.picoPeriod = {setSheet, settingsFor};
 })();

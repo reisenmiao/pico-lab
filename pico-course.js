@@ -12,11 +12,12 @@
   const circuitImage = get('circuit-image');
   const viewButtons = exampleControl.parentElement;
   const schematicControl = get('schematic-control'), schematicPane = get('schematic-pane');
+  const simulatorControl = get('simulator-control'), simulatorPane = get('simulator-pane');
   const periodControl = get('period-control'), periodPane = get('period-pane');
   const sweepControl = get('sweep-control');
   const wiringPanel = get('timer-wiring');
-  const timerVersion = 'lock-clock-1';
-  const timerAsset = path => wiring ? path + '?v=sheets-zoom-1' : path;
+  const timerVersion = 'lock-clock-2';
+  const timerAsset = path => wiring ? path + '?v=clock-sim-1' : path;
   const wiringKey = 'pico-course:timer-wiring';
   const wiringProfiles = {
     r2: {
@@ -35,7 +36,7 @@
   try { if (localStorage.getItem(wiringKey) === 'original') wiringId = 'original'; } catch {}
   function showWiring() {
     wiring = track.value === 'arduino' && chapter === 15 ? wiringProfiles[wiringId] : undefined;
-    wiringPanel.hidden = periodControl.hidden = schematicControl.hidden = !wiring;
+    wiringPanel.hidden = simulatorControl.hidden = periodControl.hidden = schematicControl.hidden = !wiring;
     get('lock-usb-note').hidden = !wiring;
     if (!wiring) return;
     for (const input of wiringPanel.querySelectorAll('input')) input.checked = input.value === wiringId;
@@ -75,7 +76,7 @@
   sweepName.textContent = 'SG90 sweep';
   get('sketch-tools').prepend(originalName);
   get('sweep-sketch-tools').prepend(sweepName);
-  const viewControls = [exampleControl, guideControl, circuitControl, sweepControl, schematicControl, periodControl];
+  const viewControls = [exampleControl, guideControl, circuitControl, sweepControl, schematicControl, periodControl, simulatorControl];
   const paneFor = control => get(control.firstElementChild.getAttribute('aria-controls'));
   const viewer = examplePane.parentElement;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -162,7 +163,7 @@
     try { localStorage.setItem(layoutKey, JSON.stringify(sheets)); } catch { /* Keep the layout for this session. */ }
   }
   function restoreLayout() {
-    let order = [guideControl, exampleControl, circuitControl, sweepControl, schematicControl, periodControl];
+    let order = [guideControl, exampleControl, circuitControl, sweepControl, schematicControl, periodControl, simulatorControl];
     try {
       const saved = JSON.parse(localStorage.getItem(layoutKey));
       const sheets = Array.isArray(saved) ? saved.filter(sheet => sheet?.id !== 'test-control') : [];
@@ -360,7 +361,7 @@
   }
   function animateDeparture(paper, { rect, opacity }) {
     // Cloning a radio group into the same document can uncheck the live controls.
-    if (paper.parentElement === periodPane) return;
+    if (paper.parentElement === periodPane || paper.parentElement === simulatorPane) return;
     const board = viewer.getBoundingClientRect();
     const copy = paper.cloneNode(true);
     copy.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
@@ -661,9 +662,10 @@
     const showCircuit = openSheets.has(circuitControl);
     const showSchematic = !schematicControl.hidden && openSheets.has(schematicControl);
     const showPeriod = !periodControl.hidden && openSheets.has(periodControl);
-    const hasOtherSheet = file || sweep || showCircuit || showSchematic || showPeriod;
+    const showSimulator = !simulatorControl.hidden && openSheets.has(simulatorControl);
+    const hasOtherSheet = file || sweep || showCircuit || showSchematic || showPeriod || showSimulator;
     const guideVisible = openSheets.has(guideControl) || !hasOtherSheet;
-    const visibility = [!!file, guideVisible, showCircuit, !!sweep, showSchematic, showPeriod];
+    const visibility = [!!file, guideVisible, showCircuit, !!sweep, showSchematic, showPeriod, showSimulator];
     const layoutChanged = papers.some((paper, i) => paper.parentElement.hidden === visibility[i]);
     if (layoutChanged) {
       setLayers([...viewButtons.children].filter(control =>
@@ -679,7 +681,9 @@
     sweepPane.hidden = !sweep;
     schematicPane.hidden = !showSchematic;
     periodPane.hidden = !showPeriod;
+    simulatorPane.hidden = !showSimulator;
     window.picoPeriod.setSheet(showPeriod, wiring?.label);
+    window.picoSimulator.setSheet(showSimulator, wiring?.label);
     if (showCircuit) showCircuitFigure();
     const visibleCount = visibility.filter(Boolean).length;
     viewer.style.setProperty('--visible-panes', visibleCount);
@@ -929,6 +933,7 @@
     } else if (project === '15') {
       const byName = { pdf: guideControl, code: exampleControl, test: exampleControl, circuit: circuitControl,
         schematic: schematicControl, pcb: schematicControl, '3d-pcb': schematicControl,
+        simulator: simulatorControl, sim: simulatorControl,
         controller: periodControl, period: periodControl, time: periodControl };
       const names = timeLink ? ['period'] : (url.searchParams.get('sheet') || '').split(',');
       if (names.every(name => Object.hasOwn(byName, name))) {
