@@ -3,8 +3,10 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=lock-clock-1">
-<script defer src="pico-catalog.js?v=lock-clock-1"></script><script defer src="pico-course.js?v=lock-clock-1"></script>
+<link rel="stylesheet" href="pico-course.css?v=lock-sheets-1">
+<script defer src="pico-catalog.js?v=lock-clock-1"></script>
+<script defer src="pico-period.js?v=lock-sheets-1"></script>
+<script defer src="pico-course.js?v=lock-sheets-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -34,9 +36,6 @@
           <label><input type="radio" name="wiring" value="r2" checked><span>R2</span></label>
         </div>
       </div>
-      <button id="open-period" type="button" aria-haspopup="dialog" aria-controls="period-panel">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg>Time &amp; period
-      </button>
       <div id="wiring-pins" role="status" aria-atomic="true">
         <span>Buttons <b id="button-pins"></b></span>
         <span>LCD <b id="lcd-pins"></b></span>
@@ -58,13 +57,13 @@
         <button id="show-circuit" type="button" aria-pressed="false" aria-controls="circuit-pane">Circuit</button>
         <button class="view-grip" type="button" aria-label="Move circuit pane" aria-controls="circuit-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
       </div>
-      <div class="lesson-view" id="pcb-control" hidden>
-        <button id="show-pcb" type="button" aria-pressed="false" aria-controls="pcb-pane">PCB</button>
-        <button class="view-grip" type="button" aria-label="Move PCB pane" aria-controls="pcb-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
+      <div class="lesson-view" id="schematic-control" hidden>
+        <button id="show-schematic" type="button" aria-pressed="false" aria-controls="schematic-pane">Electrical schematic</button>
+        <button class="view-grip" type="button" aria-label="Move electrical schematic sheet" aria-controls="schematic-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
       </div>
-      <div class="lesson-view" id="model-control" hidden>
-        <button id="show-model" type="button" aria-pressed="false" aria-controls="model-pane">3D PCB</button>
-        <button class="view-grip" type="button" aria-label="Move 3D PCB sheet" aria-controls="model-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
+      <div class="lesson-view" id="period-control" hidden>
+        <button id="show-period" type="button" aria-pressed="false" aria-controls="period-pane">Time &amp; period</button>
+        <button class="view-grip" type="button" aria-label="Move time &amp; period sheet" aria-controls="period-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
       </div>
       <div class="lesson-view" id="sweep-control" hidden>
         <button id="show-sweep" type="button" aria-pressed="false" aria-controls="sweep-pane">SG90 sweep</button>
@@ -131,20 +130,57 @@
       </footer>
     </div>
   </section>
-  <section class="viewer-pane" id="pcb-pane" aria-label="Example PCB layout" hidden>
-    <figure class="viewer-paper circuit-paper">
-      <figcaption><small>PCB / Project 15</small><strong id="pcb-title"></strong></figcaption>
-      <a id="pcb-link" target="_blank" rel="noopener" aria-label="Open full-size example PCB layout"><img id="pcb-image" alt=""></a>
-      <p id="pcb-r2-note" hidden>Component side · Red rings mark pin 1. J1 occupies J23–J26 and J2 occupies I47–I49. B1–B4 use GP12–GP15 with internal pull-ups. <a href="assets/circuits/project-15-r2-bottom.svg" target="_blank" rel="noopener">View solder-side wiring</a>. <a href="assets/circuits/Pico-Drawer-Perfboard-Build-Pack.zip" download>Download the hole coordinates, wire list and drill template</a>.</p>
-      <p id="pcb-original-note" hidden>Example carrier board. Check the footprints, LCD bus voltage and available servo current before fabrication.</p>
+  <section class="viewer-pane" id="schematic-pane" aria-label="Electrical schematic" hidden>
+    <figure class="viewer-paper circuit-paper schematic-paper">
+      <figcaption><small>Electrical schematic / Project 15</small><strong id="schematic-title"></strong></figcaption>
+      <a id="schematic-link" target="_blank" rel="noopener" title="Open the full-size electrical schematic" aria-label="Open full-size electrical schematic"><img id="schematic-image" alt=""></a>
+      <p>Each button connects its GPIO to ground when pressed. Use 3.3 V pull-ups on SDA and SCL or a bidirectional level shifter for a 5 V bus. Check that USB can supply the servo current.</p>
     </figure>
   </section>
-  <section class="viewer-pane" id="model-pane" aria-label="3D PCB assembly" hidden>
-    <figure class="viewer-paper circuit-paper model-paper">
-      <figcaption><small>3D PCB / Project 15</small><strong id="model-title"></strong></figcaption>
-      <model-viewer id="pcb-assembly" camera-controls camera-orbit="22deg 43deg auto" interaction-prompt="none" touch-action="pan-y"></model-viewer>
-      <p><span id="model-help" role="status">Drag to rotate. Scroll or pinch to zoom.</span> <a id="model-file" download>Download GLB</a></p>
-    </figure>
+  <section class="viewer-pane" id="period-pane" aria-label="Time &amp; period" hidden>
+    <div class="viewer-paper period-paper">
+      <div id="period-panel" role="region" aria-labelledby="period-heading" tabindex="0">
+        <small>Project 15 / <span id="period-board"></span></small>
+        <h2 id="period-heading">Time &amp; period</h2>
+        <div class="period-preview">
+          <div><small>Clock to send</small><span id="period-clock"></span></div>
+          <div><small>Next unlock</small><span id="period-next"></span></div>
+        </div>
+        <fieldset id="period-fields">
+          <legend>Set the clock</legend>
+          <div class="wiring-options">
+            <label><input type="radio" name="clock-source" id="period-computer" value="computer" checked><span>Computer time</span></label>
+            <label><input type="radio" name="clock-source" id="period-custom" value="manual"><span>Manual</span></label>
+          </div>
+          <div id="period-manual" hidden>
+            <label>Day<select id="period-day">
+              <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
+              <option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option>
+            </select></label>
+            <label>Time<input id="period-time" type="time" required></label>
+          </div>
+          <div class="period-row">
+            <h3 id="period-label">Daily unlock times</h3>
+            <button type="button" id="period-defaults">Restore defaults</button>
+          </div>
+          <div id="period-slots" role="group" aria-labelledby="period-label"></div>
+          <button id="period-add" type="button">+ Add time</button>
+          <p id="period-invalid" role="alert"></p>
+        </fieldset>
+        <p>After applying, press <b>B4</b> to lock until the next listed time. Set the clock again after a restart. The Pico keeps your schedule.</p>
+        <div class="period-usb">
+          <p id="period-status" role="status"></p>
+          <div class="period-row">
+            <button type="button" id="period-read">Read Pico</button>
+            <button type="button" id="period-apply">Apply to Pico</button>
+          </div>
+          <details><summary>First setup or no response?</summary>
+            <p>Install the updated <a id="period-uf2" download></a> on your unlocked Pico or Pico H once. Copy it to RPI-RP2 in BOOTSEL mode. This replaces the current sketch.</p>
+            <p>Then connect the Pico normally with a USB data cable in Edge or Chrome. Close other serial monitors. Choose <b>Read Pico</b> to load its saved times before editing.</p>
+          </details>
+        </div>
+      </div>
+    </div>
   </section>
   <section class="viewer-pane" id="circuit-pane" aria-label="Chapter circuit" hidden>
     <figure class="viewer-paper circuit-paper">
@@ -176,51 +212,6 @@
   <p id="usb-status" role="status" hidden></p>
 </dialog>
 
-<dialog id="period-panel" aria-labelledby="period-heading">
-  <div class="period-row">
-    <div><small>Chapter 15 · <span id="period-board"></span></small>
-      <h2 id="period-heading">Time &amp; period</h2></div>
-    <button id="period-close" type="button" aria-label="Close time and period settings">×</button>
-  </div>
-  <div class="period-preview">
-    <div><small>Clock to send</small><span id="period-clock"></span></div>
-    <div><small>Next unlock</small><span id="period-next"></span></div>
-  </div>
-  <fieldset id="period-fields">
-    <legend>Set the clock</legend>
-    <div class="wiring-options">
-      <label><input type="radio" name="clock-source" value="computer" checked><span>Computer time</span></label>
-      <label><input type="radio" name="clock-source" value="manual"><span>Manual</span></label>
-    </div>
-    <div id="period-manual" hidden>
-      <label>Day<select id="period-day">
-        <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
-        <option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option>
-      </select></label>
-      <label>Time<input id="period-time" type="time" required></label>
-    </div>
-    <div class="period-row">
-      <h3 id="period-label">Daily unlock times</h3>
-      <button type="button" id="period-defaults">Restore defaults</button>
-    </div>
-    <div id="period-slots" role="group" aria-labelledby="period-label"></div>
-    <button id="period-add" type="button">+ Add time</button>
-    <p id="period-invalid" role="alert"></p>
-  </fieldset>
-  <p>Apply selects Period. Press <b>B4</b> on the Pico to lock until the next listed time. The schedule survives a restart. Set the clock again after power loss.</p>
-  <div class="period-usb">
-    <p id="period-status" role="status"></p>
-    <div class="period-row">
-      <button type="button" id="period-read">Read Pico</button>
-      <button type="button" id="period-apply">Apply to Pico</button>
-    </div>
-    <details><summary>First setup or no response?</summary>
-      <p>Install the updated <a id="period-uf2" download></a> on your unlocked Pico or Pico H once. Copy it to RPI-RP2 in BOOTSEL mode. This replaces the current sketch.</p>
-      <p>Then connect the Pico normally with a USB data cable in Edge or Chrome. Close other serial monitors. Choose <b>Read Pico</b> to load its saved times before editing.</p>
-    </details>
-  </div>
-</dialog>
 <script defer src="pico-console.js?v=sweep-sheet-1"></script>
 <script defer src="pico-detect.js?v=lock-clock-1"></script>
-<script defer src="pico-period.js?v=lock-clock-1"></script>
 </body></html>

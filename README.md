@@ -11,10 +11,14 @@ the LiquidCrystal_I2C calls used by this course. Add explicit forward
 declarations for complex helpers. The flash layout reserves 64 KiB for
 LittleFS and 4 KiB for EEPROM.
 
-## Chapter 15 clock and schedule
+## Chapter 15 schematic and schedule
+
+[Open Electrical schematic and Time & period together](https://reisenmiao.github.io/pico-lab/?project=15&sheet=schematic,period).
+Choose Original or R2 to see the matching Pico pins. Open Circuit for the
+breadboard view. For R2, Course files also contains the perfboard maps and build pack.
 
 Install the matching Original or R2 firmware once, then connect the unlocked Pico
-by USB. In desktop Chrome or Edge, open [Time & period](https://reisenmiao.github.io/pico-lab/?project=15&settings=time)
+by USB. In desktop Chrome or Edge, open [Time & period](https://reisenmiao.github.io/pico-lab/?project=15&sheet=period)
 and choose **Read Pico**. Use computer time or set a weekday and time manually.
 Choose one to eight daily unlock times and select **Apply to Pico**. The Pico
 switches to Period and waits for B4. Press B4 to lock until the next listed time.

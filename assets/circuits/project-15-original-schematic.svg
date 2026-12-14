@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1230" viewBox="0 0 800 820" role="img" aria-labelledby="title description">
+<title id="title">Timer phone lock · Original electrical schematic</title>
+<desc id="description">Raspberry Pi Pico with four active-low push buttons, an I²C LCD1602 and a PWM-controlled SG90. The LCD and servo share USB VBUS and ground.</desc>
+<style>
+text {font-family:"Segoe UI",Arial,sans-serif;fill:#183637;font-weight:600}
+.pin {font-family:Consolas,"Liberation Mono",monospace;font-weight:600}
+path,circle {fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<rect width="800" height="820" fill="white"/>
+<!-- USB supply and the module symbols. J1 and J2 pin numbers identify the headers. -->
+<rect x="196" y="106" width="220" height="502" rx="5" fill="#f4faf7" stroke="#183637" stroke-width="3"/>
+<text x="306" y="142" text-anchor="middle" font-size="25" style="fill:#183637">U1 · Pico</text>
+<text x="306" y="171" text-anchor="middle" font-size="21" style="fill:#435f60">RP2040</text>
+<path d="M197 188h218" stroke="#c3d6cf" style="stroke-width:2"/>
+<rect x="526" y="106" width="164" height="218" rx="5" fill="#f4faf7" stroke="#183637" stroke-width="3"/>
+<text x="608" y="142" text-anchor="middle" font-size="25" style="fill:#183637">J1 · LCD1602</text>
+<text x="608" y="171" text-anchor="middle" font-size="21" style="fill:#435f60">I²C  ·  0x27</text>
+<path d="M527 188h162" stroke="#c3d6cf" style="stroke-width:2"/>
+<rect x="526" y="390" width="164" height="218" rx="5" fill="#f4faf7" stroke="#183637" stroke-width="3"/>
+<text x="608" y="426" text-anchor="middle" font-size="25" style="fill:#183637">J2 · SG90</text>
+<text x="608" y="455" text-anchor="middle" font-size="21" style="fill:#435f60">Servo</text>
+<path d="M527 472h162" stroke="#c3d6cf" style="stroke-width:2"/>
+<path d="M306 106V54H770V506H690M770 222H690" stroke="#b43328"/>
+<circle cx="770" cy="222" r="4" stroke="#b43328" style="fill:#b43328"/>
+<circle cx="306" cy="54" r="4" stroke="#b43328" style="fill:#b43328"/>
+<text x="306" y="32" text-anchor="middle" font-size="25" style="fill:#b43328">USB +5 V</text>
+<text x="284" y="93" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">40</text>
+<text x="317" y="93" text-anchor="start" font-size="21" style="fill:#b43328" class="pin">VBUS</text>
+<text x="676" y="229" text-anchor="end" font-size="22" style="fill:#b43328">VCC</text>
+<text x="708" y="212" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">2</text>
+<text x="676" y="513" text-anchor="end" font-size="22" style="fill:#b43328">Red</text>
+<text x="708" y="496" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">2</text>
+<text x="676" y="289" text-anchor="end" font-size="22" style="fill:#435f60">GND</text>
+<text x="708" y="272" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">1</text>
+<path d="M690 282H732v40" stroke="#435f60"/>
+<path d="M715 322h34m-29 8h24m-18 8h12" stroke="#435f60"/>
+<text x="676" y="577" text-anchor="end" font-size="22" style="fill:#435f60">Brown</text>
+<text x="708" y="560" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">1</text>
+<path d="M690 570H732v40" stroke="#435f60"/>
+<path d="M715 610h34m-29 8h24m-18 8h12" stroke="#435f60"/>
+<!-- Signals use physical Pico pin numbers outside U1 and GPIO labels inside. -->
+<text x="399" y="230" text-anchor="end" font-size="25" style="fill:#1862a9" class="pin">GP0</text>
+<path d="M416 222H526" stroke="#1862a9"/>
+<text x="437" y="212" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">1</text>
+<text x="508" y="212" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">3</text>
+<text x="540" y="229" text-anchor="start" font-size="23" style="fill:#1862a9" class="pin">SDA</text>
+<text x="399" y="290" text-anchor="end" font-size="25" style="fill:#11746c" class="pin">GP1</text>
+<path d="M416 282H526" stroke="#11746c"/>
+<text x="437" y="272" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">2</text>
+<text x="508" y="272" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">4</text>
+<text x="540" y="289" text-anchor="start" font-size="23" style="fill:#11746c" class="pin">SCL</text>
+<text x="399" y="546" text-anchor="end" font-size="25" style="fill:#b75213" class="pin">GP16</text>
+<path d="M416 538H526" stroke="#b75213"/>
+<text x="437" y="528" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">21</text>
+<text x="508" y="528" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">3</text>
+<text x="540" y="545" text-anchor="start" font-size="22" style="fill:#b75213">Orange</text>
+<text x="471" y="567" text-anchor="middle" font-size="21" style="fill:#b75213" class="pin">PWM</text>
+<!-- Normally open momentary switches. The Pico supplies the internal pull-ups. -->
+<path d="M26 250V657H354" stroke="#435f60"/>
+<text x="213" y="258" text-anchor="start" font-size="25" style="fill:#11746c" class="pin">GP2</text>
+<text x="176" y="240" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">4</text>
+<path d="M26 250H76M134 250H196" stroke="#11746c"/>
+<path d="M72 234h66m-33 0v-14m-12 0h24" stroke="#183637"/>
+<circle cx="76" cy="250" r="5" stroke="#11746c" style="fill:white"/>
+<circle cx="134" cy="250" r="5" stroke="#11746c" style="fill:white"/>
+<text x="51" y="234" text-anchor="middle" font-size="22" style="fill:#183637">B1</text>
+<text x="106" y="285" text-anchor="middle" font-size="22" style="fill:#435f60">Select</text>
+<text x="213" y="359" text-anchor="start" font-size="25" style="fill:#11746c" class="pin">GP3</text>
+<text x="176" y="341" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">5</text>
+<path d="M26 351H76M134 351H196" stroke="#11746c"/>
+<path d="M72 335h66m-33 0v-14m-12 0h24" stroke="#183637"/>
+<circle cx="76" cy="351" r="5" stroke="#11746c" style="fill:white"/>
+<circle cx="134" cy="351" r="5" stroke="#11746c" style="fill:white"/>
+<circle cx="26" cy="351" r="4" stroke="#435f60" style="fill:#435f60"/>
+<text x="51" y="335" text-anchor="middle" font-size="22" style="fill:#183637">B2</text>
+<text x="106" y="386" text-anchor="middle" font-size="22" style="fill:#435f60">Increase</text>
+<text x="213" y="460" text-anchor="start" font-size="25" style="fill:#11746c" class="pin">GP4</text>
+<text x="176" y="442" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">6</text>
+<path d="M26 452H76M134 452H196" stroke="#11746c"/>
+<path d="M72 436h66m-33 0v-14m-12 0h24" stroke="#183637"/>
+<circle cx="76" cy="452" r="5" stroke="#11746c" style="fill:white"/>
+<circle cx="134" cy="452" r="5" stroke="#11746c" style="fill:white"/>
+<circle cx="26" cy="452" r="4" stroke="#435f60" style="fill:#435f60"/>
+<text x="51" y="436" text-anchor="middle" font-size="22" style="fill:#183637">B3</text>
+<text x="106" y="487" text-anchor="middle" font-size="22" style="fill:#435f60">− / Sleep</text>
+<text x="213" y="561" text-anchor="start" font-size="25" style="fill:#11746c" class="pin">GP5</text>
+<text x="176" y="543" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">7</text>
+<path d="M26 553H76M134 553H196" stroke="#11746c"/>
+<path d="M72 537h66m-33 0v-14m-12 0h24" stroke="#183637"/>
+<circle cx="76" cy="553" r="5" stroke="#11746c" style="fill:white"/>
+<circle cx="134" cy="553" r="5" stroke="#11746c" style="fill:white"/>
+<circle cx="26" cy="553" r="4" stroke="#435f60" style="fill:#435f60"/>
+<text x="51" y="537" text-anchor="middle" font-size="22" style="fill:#183637">B4</text>
+<text x="106" y="588" text-anchor="middle" font-size="22" style="fill:#435f60">Start / Save</text>
+<text x="258" y="593" text-anchor="middle" font-size="22" style="fill:#435f60" class="pin">GND</text>
+<path d="M258 608V657" stroke="#435f60"/>
+<text x="237" y="637" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">3</text>
+<circle cx="258" cy="657" r="4" stroke="#435f60" style="fill:#435f60"/>
+<text x="354" y="593" text-anchor="middle" font-size="22" style="fill:#435f60" class="pin">GND</text>
+<path d="M354 608V657" stroke="#435f60"/>
+<text x="333" y="637" text-anchor="middle" font-size="21" style="fill:#435f60" class="pin">38</text>
+<path d="M149 657v18" stroke="#435f60"/>
+<circle cx="149" cy="657" r="4" stroke="#435f60" style="fill:#435f60"/>
+<path d="M132 675h34m-29 8h24m-18 8h12" stroke="#435f60"/>
+<text x="205" y="691" text-anchor="start" font-size="21" style="fill:#435f60" class="pin">GND</text>
+<!-- Reading key -->
+<path d="M12 724H788" stroke="#d5e0dc"/>
+<text x="14" y="762" text-anchor="start" font-size="22" style="fill:#11746c" class="pin">ORIGINAL</text>
+<text x="200" y="762" text-anchor="start" font-size="24" style="fill:#435f60">Physical pin numbers appear outside U1.</text>
+<text x="14" y="803" text-anchor="start" font-size="22" style="fill:#11746c" class="pin">B1–B4</text>
+<text x="200" y="803" text-anchor="start" font-size="24" style="fill:#435f60">Normally open · internal pull-ups</text>
+</svg>

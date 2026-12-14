@@ -1,13 +1,14 @@
 // Chapter 15 settings use the running, unlocked sketch. No compile or reset.
 (() => {
   const get = id => document.getElementById('period-' + id);
-  const panel = get('panel'), opener = document.getElementById('open-period');
+  const panel = get('panel');
   const manual = get('manual'), day = get('day'), time = get('time'), fields = get('fields');
   const slots = get('slots'), add = get('add'), apply = get('apply'), read = get('read');
   const defaults = [480, 600, 900, 1020];
   const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const week = 7 * 86400;
-  let board, timer, busy = false, edited = false;
+  const drafts = new Map();
+  let board, timer, generation = 0, busy = false, edited = false;
   const pad = n => String(n).padStart(2, '0');
   const hhmm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
   const display = s => weekdays[Math.floor(s / 86400) % 7] + ' ' + hhmm(Math.floor(s / 60) % 1440);
@@ -113,7 +114,8 @@
   }
 
   // Read a complete reply even if the driver splits a line across USB packets.
-  async function exchange(port, write) {
+  async function exchange(port, write, revision) {
+    if (revision !== generation) return;
     const reader = port.readable.getReader(), writer = port.writable.getWriter();
     const decoder = new TextDecoder(), encoder = new TextEncoder();
     let alarm, sent = false;
@@ -138,7 +140,7 @@
     try {
       // Identify the sketch and wiring before sending any changes.
       const current = await request('PL15 GET');
-      if (!write) return current;
+      if (!write || revision !== generation) return current;
       const times = schedule();
       if (!edited && current.times.join() !== times.join()) return { ...current, review: true };
       const now = clock();
@@ -160,12 +162,14 @@
   }
 
   async function transfer(write) {
-    if (busy || (write ? apply : read).disabled) return;
-    busy = fields.disabled = get('close').disabled = true;
+    if (!board || busy || (write ? apply : read).disabled) return;
+    const revision = generation;
+    busy = fields.disabled = true;
     preview();
     status(write ? 'Checking the Pico before applying…' : 'Reading the Pico…');
     try {
-      const result = await window.picoConnection.withSettingsPort(port => exchange(port, write));
+      const result = await window.picoConnection.withSettingsPort(port => exchange(port, write, revision));
+      if (revision !== generation) return;
       listTimes(result.times.map(hhmm));
       edited = false;
       const reported = result.seconds === -1 ? 'Clock unset' : display(result.seconds) + ':' + pad(result.seconds % 60);
@@ -173,41 +177,47 @@
       else if (write) status('Saved on ' + board + ' · ' + reported + '. Press B4 to start a Period lock.', 'success');
       else status(board + ' · ' + reported + '. Saved unlock times loaded.', 'success');
     } catch (error) {
+      if (revision !== generation) return;
       if (error.name === 'NotFoundError') status('No port selected. Choose the unlocked Pico to continue.');
       else {
         status(error instanceof DOMException ? 'Port unavailable. Check the cable and close other serial monitors.' : error.message, 'error');
         panel.querySelector('details').open = true;
       }
     } finally {
-      busy = fields.disabled = get('close').disabled = false;
-      preview();
+      busy = fields.disabled = false;
+      if (board) preview();
     }
   }
   read.onclick = () => transfer(false);
   apply.onclick = () => transfer(true);
-  opener.onclick = () => {
-    const wiring = document.querySelector('#timer-wiring input:checked').value === 'original' ? 'Original' : 'R2';
-    if (board !== wiring) {
-      board = wiring;
-      edited = false;
-      listTimes(defaults.map(hhmm));
+  // Rendering another sheet or moving a sheet must not reset an unfinished edit.
+  function setSheet(visible, wiring) {
+    const next = visible ? wiring : undefined;
+    if (board === next) return;
+    ++generation;
+    clearInterval(timer);
+    if (board) {
+      drafts.set(board, { values: currentValues(), edited, manual: !manual.hidden,
+        day: day.selectedIndex, time: time.value });
     }
+    board = next;
+    if (!board) return;
+    const draft = drafts.get(board);
+    edited = draft?.edited ?? false;
+    manual.hidden = !draft?.manual;
+    get(manual.hidden ? 'computer' : 'custom').checked = true;
+    day.selectedIndex = draft?.day ?? 0;
+    time.value = draft?.time ?? '';
+    listTimes(draft?.values ?? defaults.map(hhmm));
+    panel.scrollTop = 0;
+    panel.querySelector('details').open = false;
     get('board').textContent = board;
     get('uf2').href = 'assets/arduino/Project_15_Timer_Phone_Lock_' + board + '.uf2?v=lock-clock-1';
     get('uf2').textContent = board + ' firmware (UF2)';
-    status(navigator.serial ? 'Connect an unlocked Pico by USB. Read Pico loads its saved unlock times.'
+    status(navigator.serial ? 'Connect an unlocked Pico by USB. Read Pico loads its saved times.'
       : 'Use desktop Edge or Chrome with USB serial access to read or apply settings.');
     preview();
-    panel.showModal();
     timer = setInterval(preview, 1000);
-  };
-  get('close').onclick = () => panel.close();
-  panel.oncancel = event => { if (busy) event.preventDefault(); };
-  panel.onclose = () => clearInterval(timer);
-  const url = new URL(location.href);
-  if (url.searchParams.get('settings') === 'time' && !document.getElementById('timer-wiring').hidden) {
-    url.searchParams.delete('settings');
-    history.replaceState(null, '', url);
-    opener.click();
   }
+  window.picoPeriod = {setSheet};
 })();
