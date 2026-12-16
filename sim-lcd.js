@@ -109,8 +109,10 @@
       displays.set(canvas, display);
     }
 
-    // Snapshot the actual pixels. The sketch can animate a CGRAM slot in place.
-    let changed = display.on !== screenOn;
+    // One bit per character. Check the actual pixels because the sketch can
+    // animate a CGRAM slot in place. A backlight change repaints all cells.
+    const full = display.on !== screenOn;
+    let changed = full ? -1 : 0;
     display.on = screenOn;
     const { masks } = display;
     if (screenOn) {
@@ -121,7 +123,7 @@
           const index = cell * 8 + y;
           let bits = code < 16 ? glyphs[(code & 7) * 8 + y] & 31 : char[y] || 0;
           if (cell === cursor && y === 7) bits = 31;
-          if (masks[index] !== bits) changed = true;
+          if (masks[index] !== bits) changed |= 1 << cell;
           masks[index] = bits;
         }
       }
@@ -134,14 +136,21 @@
     glass.addColorStop(0.13, screenOn ? '#bfdc76' : '#425044');
     glass.addColorStop(0.55, screenOn ? '#d2ea89' : '#4a5749');
     glass.addColorStop(1, screenOn ? '#abc65f' : '#354136');
-    ctx.fillStyle = glass;
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    if (full) {
+      ctx.fillStyle = glass;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
 
     // One unused column between cells and two unused rows between lines.
     const inactive = screenOn ? 'rgba(57,85,21,.075)' : 'rgba(12,24,17,.06)';
     for (let cell = 0; cell < 32; cell++) {
+      if (!(changed & (1 << cell))) continue;
       const left = 41 + (cell % 16) * 96;
       const top = 27 + Math.floor(cell / 16) * 160;
+      if (!full) {
+        ctx.fillStyle = glass;
+        ctx.fillRect(left, top, 5 * 16, 8 * 16);
+      }
       for (let y = 0; y < 8; y++) {
         const bits = screenOn ? masks[cell * 8 + y] : 0;
         for (let x = 0; x < 5; x++) {

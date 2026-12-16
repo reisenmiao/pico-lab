@@ -31,8 +31,10 @@ unlock times are **08:00, 10:00, 15:00 and 17:00**. **Read Pico** loads
 your saved times. **Restore defaults** resets both lists in the editor.
 Choose **Apply to Pico** to save them on the device.
 
-Each list holds up to eight times. Narrow sheets show four at a time.
-Use the range button by the list heading to see the other times.
+Choose **+ Add reminder** or **+ Add time** to add an entry or reveal
+the × buttons for that list. Select **Done** to hide them. An unused
+new field disappears. At eight entries, use **Edit** to remove a time.
+On narrow sheets, the range button shows the other entries.
 Remove every reminder and apply again to disable reminders.
 
 When Period is open, the LCD shows **Lock phone now** and blinks once

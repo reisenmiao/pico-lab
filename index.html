@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=period-defaults-2">
+<link rel="stylesheet" href="pico-course.css?v=course-layout-3">
 <script defer src="pico-catalog.js?v=period-defaults-2"></script>
-<script defer src="pico-period.js?v=period-defaults-2"></script>
-<script defer src="sim-lcd.js?v=period-defaults-2"></script>
-<script defer src="pico-simulator.js?v=period-defaults-2"></script>
-<script defer src="pico-course.js?v=period-defaults-2"></script>
+<script defer src="pico-period.js?v=course-layout-3"></script>
+<script defer src="sim-lcd.js?v=course-layout-3"></script>
+<script defer src="pico-simulator.js?v=course-layout-3"></script>
+<script defer src="pico-course.js?v=course-layout-3"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -168,13 +168,15 @@
           <div class="period-row">
             <h3 id="period-reminder-label">Daily lock reminders</h3>
             <button type="button" class="period-page" id="period-reminders-page" aria-controls="period-reminders" hidden></button>
-            <button type="button" id="period-add-reminder" aria-controls="period-reminders" aria-label="+ Add reminder">+ Add<span> reminder</span></button>
+            <button type="button" id="period-add-reminder" class="period-add" aria-controls="period-reminders">+ Add<span> reminder</span></button>
+            <button type="button" class="period-done" id="period-reminders-done" aria-controls="period-reminders" hidden>Done</button>
           </div>
           <div id="period-reminders" class="period-times" role="group" aria-labelledby="period-reminder-label"></div>
           <div class="period-row">
             <h3 id="period-label">Daily unlock times</h3>
             <button type="button" class="period-page" id="period-slots-page" aria-controls="period-slots" hidden></button>
-            <button id="period-add" type="button" aria-controls="period-slots" aria-label="+ Add time">+ Add<span> time</span></button>
+            <button id="period-add" type="button" class="period-add" aria-controls="period-slots">+ Add<span> time</span></button>
+            <button type="button" class="period-done" id="period-slots-done" aria-controls="period-slots" hidden>Done</button>
           </div>
           <div id="period-slots" class="period-times" role="group" aria-labelledby="period-label"></div>
           <p id="period-invalid" role="alert"></p>

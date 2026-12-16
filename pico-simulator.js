@@ -10,7 +10,7 @@
   const clockLabel = s => s < 0 ? 'Clock unset' : days[Math.floor(s / 86400)] + ' ' + time(Math.floor(s / 60)) + ':' + pad(s % 60);
   const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
   let wiring, session, engine, timer, pressed, revision = 0;
-  let previousState;
+  let previousState, activeUntil = 0;
 
   async function loadEngine() {
     const [{createSimulator}, response] = await Promise.all([
@@ -31,21 +31,42 @@
     }
   }
 
-  function draw() {
+  function refresh() {
+    tick();
+    draw(false);
+  }
+
+  function draw(interaction = true) {
+    clearTimeout(timer);
     const {sim, message} = session;
+    if (interaction) activeUntil = sim.now() + 2050;
+    if (document.hidden) return;
+    const reminding = !!sim.reminding();
+    const seconds = sim.clock();
+    const phase = sim.phase(), program = sim.program(), awake = sim.screen(), test = !!sim.test();
+    // Keep the 50 ms cadence for gestures, short notices and backlight pulses.
+    // After that, wake at countdown and Period clock boundaries. A static
+    // screen with no clock needs no timer until the next interaction.
+    if (pressed || reminding || sim.now() < activeUntil) {
+      timer = setTimeout(refresh, 50);
+    } else {
+      const deadline = sim.untilConfirm() || sim.untilRelease() || sim.untilReminder();
+      let delay = deadline ? deadline % 1000 || 1000 : Infinity;
+      // Outside Period the clock need not be aligned with the countdown.
+      if (seconds >= 0 && (!deadline || program !== 2 || phase === 1)) delay = Math.min(delay, 250);
+      if (Number.isFinite(delay)) timer = setTimeout(refresh, delay);
+    }
     const memory = sim.memory.buffer;
     const cells = new Uint8Array(memory, sim.rows(), 32);
     const glyphs = new Uint8Array(memory, sim.glyphs(), 64);
     const cursor = sim.cursor();
-    const reminding = !!sim.reminding();
     const lit = !!sim.backlight() || (reminding && reduceMotion.matches);
     window.drawPicoLCD(canvas, cells, glyphs, cursor < 0 ? -1 : 16 + cursor, lit);
-    const clock = clockLabel(sim.clock());
+    const clock = clockLabel(seconds);
     text(get('clock'), clock);
-    const lcd = sim.screen() ? String.fromCharCode(...cells).replace(/[\x00-\x07]/g, ' ').replace(/ +/g, ' ').trim() : 'Screen asleep';
+    const lcd = awake ? String.fromCharCode(...cells).replace(/[\x00-\x07]/g, ' ').replace(/ +/g, ' ').trim() : 'Screen asleep';
     if (canvas.getAttribute('aria-label') !== lcd) canvas.setAttribute('aria-label', lcd);
 
-    const phase = sim.phase(), program = sim.program(), awake = sim.screen(), test = !!sim.test();
     const showReminder = phase === 0 && program === 2 && sim.untilReminder() > 0;
     const state = [phase, program, awake, test, reminding, showReminder, sim.recovered(), sim.field(), message, !!pressed].join('|');
     if (state === previousState) return;
@@ -94,11 +115,11 @@
       ' selected. B1 changes units. Adjust with B2 and B3, then press B4 to start.';
     else if (program === 1) hint = ['Weekday', 'Hour', 'Minute'][sim.field()] +
       ' selected. Change fields with B1 and adjust with B2 and B3. B4 saves and selects Period.';
-    else if (sim.clock() < 0) hint = 'Use controller settings below or press B4 to set the clock on the virtual Pico.';
+    else if (seconds < 0) hint = 'Use controller settings below or press B4 to set the clock on the virtual Pico.';
     else hint = 'Daily unlocks · ' + Array.from({length: sim.slotCount()}, (_, i) => time(sim.slot(i))).join(' · ') +
       (sim.recovered() ? '' : '. Press B4 to lock until the next time.');
     if (showReminder && !reminding) {
-      const next = sim.clock() + Math.ceil(sim.untilReminder() / 1000);
+      const next = seconds + Math.ceil(sim.untilReminder() / 1000);
       hint = 'Next reminder at ' + time(Math.floor(next / 60)) + '. ' + hint;
     }
     text(get('hint'), hint);
@@ -155,7 +176,16 @@
     button.oncontextmenu = e => e.preventDefault();
   });
   window.addEventListener('blur', () => release());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      clearTimeout(timer);
+      release();
+    } else if (session) {
+      // The firmware visits missed deadlines as it catches up on elapsed time.
+      previousState = null;
+      refresh();
+    }
+  });
 
   function act(action) {
     if (!session || pressed) return;
@@ -214,7 +244,7 @@
     if (wiring === next && !retry) return;
     const version = ++revision;
     release();
-    clearInterval(timer);
+    clearTimeout(timer);
     wiring = next;
     session = previousState = null;
     if (!wiring) return;
@@ -231,10 +261,11 @@
       draw();
       get('body').hidden = get('restart').disabled = false;
       get('loading').hidden = true;
-      timer = setInterval(() => { tick(); draw(); }, 50);
     } catch (error) {
       if (revision !== version) return;
       console.error(error);
+      clearTimeout(timer);
+      session = null;
       engine = null;
       text(get('loading'), 'The simulator could not start. Check your connection and WebAssembly support.');
       get('retry').hidden = false;

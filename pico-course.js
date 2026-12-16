@@ -47,7 +47,6 @@
     get('schematic-image').alt = wiring.label + ' wiring. Pico ' + wiring.buttons +
       ' connect to B1 through B4, SDA to ' + wiring.sda + ', SCL to ' + wiring.scl +
       ' and the SG90 signal to ' + wiring.servo + '. LCD and servo share USB VBUS and ground.';
-    get('schematic-image').src = timerAsset('assets/circuits/' + wiring.schematic);
   }
   wiringPanel.onchange = event => {
     if (!wiring || !event.target.checked) return;
@@ -126,7 +125,7 @@
     });
   });
   sheet.addEventListener('load', () => {
-    viewer.style.setProperty('--sheet-ratio', sheet.naturalWidth / sheet.naturalHeight);
+    if (!guidePane.hidden) viewer.style.setProperty('--sheet-ratio', sheet.naturalWidth / sheet.naturalHeight);
     if (!guidePane.hidden) turnPage(sheet, guideDirection);
   });
   const names = ['Hello, LED!', 'Button-controlled LED', 'LED brightness with PWM', 'RGB LED', 'Custom buzzer tones', 'Analog input', 'Servo control with a potentiometer', 'Light-sensitive LED', 'Thermometer', 'LCD temperature display', 'Intruder alarm', 'RGB LED strip'];
@@ -531,8 +530,10 @@
         if (consoleOutput.text) sheetParts.push({ text: '\n' + consoleOutput.text, kind: 'span' });
       }
       const text = sheetParts.map(part => part.text).join('');
-      if (!code.clientWidth || !code.clientHeight) return;
-      const size = code.clientWidth + '/' + code.clientHeight + '/' + getComputedStyle(code).fontSize;
+      const width = code.clientWidth, height = code.clientHeight;
+      if (!width || !height) return;
+      const style = getComputedStyle(code);
+      const size = [width, height, style.fontSize, style.lineHeight, style.padding].join('/');
       // Anchor by text position across size changes, even when page counts change.
       if (reveal || !text.startsWith(measuredText)) readingOffset = undefined;
       else if (size !== measuredSize && chunks.length) readingOffset ??= pageStart();
@@ -546,27 +547,44 @@
       }
       measuredText = text;
       measuredSize = size;
-      while (offset < text.length) {
-        let low = 1, high = Math.min(512, text.length - offset);
-        while (high < text.length - offset) {
-          code.textContent = text.slice(offset, offset + high);
-          if (code.scrollHeight > code.clientHeight) break;
-          low = high;
-          high = Math.min(high * 2, text.length - offset);
-        }
+      // Only whole-line boundaries can end a page unless one line is taller
+      // than the pane. Probe those first to avoid a layout per character guess.
+      const ends = [];
+      for (let i = offset; i < text.length;) {
+        const newline = text.indexOf('\n', i);
+        i = newline < 0 ? text.length : newline + 1;
+        ends.push(i);
+      }
+      const maxLines = Math.ceil(height / (parseFloat(style.lineHeight) || 1)) + 1;
+      function fits(end) {
+        code.textContent = text.slice(offset, end);
+        return code.scrollHeight <= height;
+      }
+      function lastFit(low, high, boundary) {
         while (low < high) {
           const mid = Math.ceil((low + high) / 2);
-          code.textContent = text.slice(offset, offset + mid);
-          if (code.scrollHeight <= code.clientHeight) low = mid;
+          if (fits(boundary(mid))) low = mid;
           else high = mid - 1;
         }
-        let end = offset + low;
-        if (end < text.length) {
-          const newline = text.lastIndexOf('\n', end - 1);
-          if (newline >= offset) end = newline + 1;
+        return low;
+      }
+      let line = 0;
+      while (line < ends.length) {
+        let high = Math.min(line + maxLines, ends.length);
+        // Serial data may have no line breaks. Avoid laying out the entire
+        // remaining buffer for each page of a single very long line.
+        let limit = Math.min(offset + 4096, ends[high - 1]);
+        while (limit < ends[high - 1] && fits(limit)) {
+          limit = Math.min(offset + 2 * (limit - offset), ends[high - 1]);
         }
+        while (high > line && ends[high - 1] > limit) --high;
+        const next = lastFit(line, high, n => ends[n - 1]);
+        const end = next > line ? ends[next - 1]
+          : lastFit(offset + 1, Math.min(ends[line], limit), n => n);
         chunks.push(text.slice(offset, end));
         offset = end;
+        line = next;
+        if (ends[line] === end) ++line;
       }
       if (!chunks.length) chunks.push('');
       if (followLast) chunk = chunks.length - 1;
@@ -656,6 +674,14 @@
   }
   const displayExample = createCodeSheet(examplePane, '');
   const displaySweep = createCodeSheet(sweepPane, 'sweep-');
+  const shortWindow = matchMedia('(max-height:800px), (max-width:1150px)');
+  const narrowWorkspace = matchMedia('(max-width:1570px)');
+  function fitNavigation() {
+    const crowded = narrowWorkspace.matches && viewer.querySelectorAll('.viewer-pane:not([hidden])').length >= 4;
+    viewer.closest('main').classList.toggle('compact-course', shortWindow.matches || crowded);
+  }
+  shortWindow.addEventListener('change', fitNavigation);
+  narrowWorkspace.addEventListener('change', fitNavigation);
   function render() {
     const file = openSheets.has(exampleControl) ? examples[Number(material.value)] : undefined;
     const sweep = openSheets.has(sweepControl) ? sweepExample : undefined;
@@ -677,6 +703,8 @@
     });
     examplePane.hidden = !file;
     guidePane.hidden = !guideVisible;
+    // Keep the Chapter 15 paper size even when its preview is never requested.
+    if (!guideVisible) viewer.style.setProperty('--sheet-ratio', wiring ? 1026 / 1450 : 0.79);
     circuitPane.hidden = !showCircuit;
     sweepPane.hidden = !sweep;
     schematicPane.hidden = !showSchematic;
@@ -685,9 +713,15 @@
     window.picoPeriod.setSheet(showPeriod, wiring?.label);
     window.picoSimulator.setSheet(showSimulator, wiring?.label);
     if (showCircuit) showCircuitFigure();
+    if (showSchematic) {
+      const image = get('schematic-image');
+      const path = timerAsset('assets/circuits/' + wiring.schematic);
+      if (image.getAttribute('src') !== path) image.src = path;
+    }
     const visibleCount = visibility.filter(Boolean).length;
     viewer.style.setProperty('--visible-panes', visibleCount);
     viewer.classList.toggle('split', visibleCount > 1);
+    fitNavigation();
     viewControls.forEach((control, i) => {
       control.querySelector('.view-grip').disabled = !visibility[i] || visibleCount === 1;
       control.firstElementChild.setAttribute('aria-pressed', String(visibility[i]));
@@ -704,7 +738,7 @@
     get('kit-topic').textContent = labels[chapter];
     get('guide-prev').closest('footer').hidden = kit && !manual;
     setFrame('kit-manual', kit && manual && guideVisible ? manual + '#page=' + page + '&view=Fit&toolbar=0' : '');
-    if (!kit && sheet.getAttribute('src') !== imagePath) sheet.src = imagePath;
+    if (guideVisible && !kit && sheet.getAttribute('src') !== imagePath) sheet.src = imagePath;
     if (guideVisible) {
       sheet.alt = labels[chapter] + (wiring ? ', ' + wiring.label + ' wiring' : '') + ', guide page ' + page;
       // Keep the source open to the same lesson while reading its guide.

@@ -11,7 +11,7 @@
   const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const week = 7 * 86400;
   const drafts = new Map();
-  let board, timer, generation = 0, busy = false;
+  let board, timer, generation = 0, busy = false, editing, nextTimes = [];
   const pad = n => String(n).padStart(2, '0');
   const hhmm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
   const display = s => weekdays[Math.floor(s / 86400) % 7] + ' ' + hhmm(Math.floor(s / 60) % 1440);
@@ -38,19 +38,25 @@
     get('status').textContent = message;
     get('status').dataset.kind = kind;
   }
+  // Clock ticks only refresh the preview. Schedule validation runs on edits.
+  function displayClock() {
+    const now = clock();
+    get('clock').textContent = Number.isFinite(now) ? display(now) + ':' + pad(now % 60) : '—';
+    const later = nextTimes.find(t => t * 60 > now % 86400);
+    const target = Math.floor(now / 86400) * 86400 + (later ?? nextTimes[0] + 1440) * 60;
+    const next = nextTimes.length ? display(target) : '—';
+    if (get('next').textContent !== next) get('next').textContent = next;
+  }
   function preview() {
     const now = clock(), times = sorted(unlocks.values()), alerts = sorted(reminders.values());
     const error = validate(now, times, alerts);
-    if (get('invalid').textContent !== error) get('invalid').textContent = error;
-    get('clock').textContent = Number.isFinite(now) ? display(now) + ':' + pad(now % 60) : '—';
-    const later = times.find(t => t * 60 > now % 86400);
-    const target = Math.floor(now / 86400) * 86400 + (later ?? times[0] + 1440) * 60;
-    get('next').textContent = validate(now, times, []) ? '—' : display(target);
+    const warning = editing?.adding() ? '' : error;
+    if (get('invalid').textContent !== warning) get('invalid').textContent = warning;
+    nextTimes = validate(now, times, []) ? [] : times;
+    displayClock();
     apply.disabled = busy || !navigator.serial || !!error;
     read.disabled = busy || !navigator.serial;
     get('defaults').disabled = busy;
-    get('add').disabled = times.length >= 8;
-    get('add-reminder').disabled = alerts.length >= 8;
   }
   function changed() {
     if (navigator.serial) status('Ready to send to the ' + board + ' Pico.');
@@ -59,9 +65,35 @@
   // Keep the edit flags independent so applying a reminder cannot overwrite
   // a different unlock schedule on a newly connected Pico (or vice versa).
   function timeList(id, add, label, minimum) {
-    const group = get(id), page = get(id + '-page');
+    const group = get(id), page = get(id + '-page'), done = get(id + '-done');
+    const addLabel = minimum ? '+ Add time' : '+ Add reminder';
     const values = () => [...group.querySelectorAll('input')].map(el => el.value);
-    const list = {group, values, show, edited: false};
+    const list = {group, values, show, finish, edited: false, adding: () => placeholder && !placeholder.value};
+    let placeholder;
+    function updateControls() {
+      const active = editing === list, full = group.children.length >= 8;
+      group.toggleAttribute('data-editing', active);
+      done.hidden = !active;
+      add.disabled = active && full;
+      add.hidden = active && (full || !!list.adding());
+      if (minimum && group.children.length === 2) group.children[0].lastElementChild.disabled = !!list.adding();
+      add.textContent = full ? 'Edit' : active ? '+ Add' : addLabel;
+      add.setAttribute('aria-label', full ? 'Edit ' + label.toLowerCase() + 's' : addLabel);
+      add.setAttribute('aria-pressed', String(active));
+    }
+    function finish() {
+      if (editing !== list) return;
+      editing = undefined;
+      // Entering Add just to remove an existing time must not leave a blank row.
+      if (placeholder && !placeholder.value) {
+        const entries = values();
+        entries.pop();
+        show(entries, list.edited);
+      } else {
+        placeholder = undefined;
+        updateControls();
+      }
+    }
     // Narrow sheets fit four times per list. Leave every input in the
     // form so changing pages never drops an edit or skips validation.
     function showPage(later) {
@@ -74,6 +106,7 @@
       page.onclick = () => showPage(!later);
     }
     function show(entries, edited = false, focusIndex = 0) {
+      placeholder = undefined;
       list.edited = edited;
       group.replaceChildren();
       entries.forEach((value, i) => {
@@ -88,8 +121,13 @@
         remove.disabled = entries.length === minimum;
         remove.setAttribute('aria-label', 'Remove ' + label.toLowerCase() + ' ' + (i + 1));
         remove.onclick = () => {
+          if (editing !== list) return;
+          const empty = placeholder && !placeholder.value;
+          const removingPlaceholder = input === placeholder;
           row.remove();
-          show(values(), true, Math.min(i, group.children.length - 1));
+          const remaining = values();
+          if (empty && !removingPlaceholder && remaining.length > minimum) remaining.pop();
+          show(remaining, list.edited || !removingPlaceholder || !empty, Math.min(i, remaining.length - 1));
           changed();
           (group.children[Math.min(i, group.children.length - 1)]?.firstChild ?? add).focus();
         };
@@ -97,16 +135,33 @@
         group.append(row);
       });
       showPage(focusIndex >= 4);
+      updateControls();
     }
     add.onclick = () => {
-      if (group.children.length >= 8) return;
-      show([...values(), ''], true, group.children.length);
-      group.lastElementChild.firstChild.focus();
-      changed();
+      if (editing !== list) editing?.finish();
+      editing = list;
+      const entries = values();
+      if (entries.length < 8 && !entries.includes('')) {
+        show([...entries, ''], list.edited, entries.length === 4 ? 0 : entries.length);
+        placeholder = group.lastElementChild.firstChild;
+        placeholder.oninput = updateControls;
+        placeholder.focus();
+      } else done.focus();
+      updateControls();
+      preview();
     };
+    done.onclick = () => { finish(); preview(); add.focus(); };
     return list;
   }
+  fields.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && editing) {
+      event.preventDefault();
+      editing.finish();
+      preview();
+    }
+  });
   get('defaults').onclick = () => {
+    editing?.finish();
     unlocks.show(defaultUnlocks, true);
     reminders.show(defaultReminders, true);
     changed();
@@ -218,6 +273,7 @@
 
   async function transfer(write) {
     if (!board || busy || (write ? apply : read).disabled) return;
+    editing?.finish();
     const revision = generation;
     busy = fields.disabled = true;
     preview();
@@ -252,6 +308,7 @@
     if (board === next) return;
     ++generation;
     clearInterval(timer);
+    editing?.finish();
     get('help').hidePopover?.();
     if (board) {
       drafts.set(board, { values: unlocks.values(), edited: unlocks.edited,
@@ -274,7 +331,9 @@
     status(navigator.serial ? 'Connect an unlocked Pico by USB.'
       : 'Use desktop Edge or Chrome for USB access.');
     preview();
-    timer = setInterval(preview, 1000);
+    timer = setInterval(() => {
+      if (manual.hidden && !document.hidden) displayClock();
+    }, 1000);
   }
   // Preview settings even with the sheet closed, without opening a USB port.
   function settingsFor(wiring) {

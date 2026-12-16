@@ -183,9 +183,13 @@ html:has(.lesson-view.dragging) * {cursor:default}
 .period-times div {display:flex;align-items:center}
 .period-times button,.period-support button,#period-fields .period-row button {border:0;background:transparent;color:#226451}
 .period-times button {padding:0;width:1.8em;height:1.9em;flex-shrink:0;font:1.2em/1 "Segoe UI",sans-serif}
+.period-times:not([data-editing]) button,.period-times button[disabled] {display:none}
+#period-panel .period-times button:enabled:hover {color:#932b19;background:#fff0eb}
 .period-support button,#period-fields .period-row button {padding:.3em .5em;font-size:.92em;font-weight:600;min-height:24px}
-#period-fields .period-row button:last-child {background:#edf3ee}
-#period-fields .period-row .period-page {margin-left:auto;padding-inline:.15em}
+#period-fields .period-row h3 {margin-right:auto}
+#period-fields .period-row .period-add {background:#edf3ee}
+#period-fields .period-row .period-done {color:var(--ink);background:var(--lime)}
+#period-fields .period-row .period-page {padding-inline:.15em}
 #period-panel #period-reminder-help,#period-panel #period-invalid:not(:empty) {margin-top:var(--space)}
 .period-times:empty,#period-invalid:not(:empty) + #period-reminder-help,#period-fields:has(#period-reminders:empty) #period-reminder-help {display:none}
 #period-panel #period-invalid,#period-panel [data-kind=error] {color:#a23022}
@@ -203,16 +207,25 @@ html:has(.lesson-view.dragging) * {cursor:default}
 #period-help button {padding:.1em .55em;font-size:1.2em}
 @container period (min-width:680px) {
   .period-times {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .period-times[data-editing] {grid-template-columns:repeat(3,minmax(0,1fr))}
   .period-page {display:none}
+}
+@container period (min-width:800px) {
+  .period-times[data-editing] {grid-template-columns:repeat(4,minmax(0,1fr))}
 }
 @container period (width < 680px) {
   .period-times:not([data-later])>div:nth-child(n+5),.period-times[data-later]>div:nth-child(-n+4) {display:none}
+  .period-times[data-editing]:has(>div:nth-child(5):last-child)>div {display:flex}
+  .period-row:has(+ .period-times[data-editing]>div:nth-child(5):last-child) .period-page {display:none}
+  #period-fields:has(.period-times[data-editing]>div:nth-child(5):last-child) #period-reminder-help {display:none}
 }
 @container period (min-height:650px) {
   #period-panel:has(#period-manual[hidden]) {--space:clamp(12px,4cqh - 12px,1.35em)}
 }
 @container period (max-width:370px) {
-  .period-page:not([hidden]) + button span {display:none}
+  #period-fields .period-row {gap:.22em}
+  #period-fields .period-row button {padding-inline:.32em}
+  #period-fields .period-row:has(.period-done:not([hidden])) h3 {font-size:.92em}
 }
 @container period (max-width:410px) {
   .period-preview {padding:.55em .65em}
@@ -421,4 +434,139 @@ html:has(.lesson-view.dragging) * {cursor:default}
 @container(max-width:310px) {
   #sim-panel .sim-device .sim-row {flex-wrap:wrap}
   #sim-panel .sim-actions button {font-size:.85em}
+}
+
+/* Give the open sheets room before resorting to horizontal scrolling. */
+.reader {container:reader / inline-size}
+aside {min-height:0;overflow:auto;scrollbar-width:thin}
+.viewer-board {min-width:0;background:#e9efed radial-gradient(#b8c9c2 .8px,transparent 1px) 0 0 / 13px 13px}
+.viewer {gap:clamp(12px,1.3vw,30px);padding:clamp(12px,1.3vw,24px)}
+.viewer-paper {border-radius:6px;box-shadow:0 1px 3px #132f3218,0 4px 14px #132f3214}
+.lesson-view .view-grip:enabled {cursor:grab}
+.lesson-view .view-grip:active {cursor:grabbing}
+.lesson-view button[aria-pressed]:hover {background:#132f320c}
+.lesson-view button[aria-pressed=true]:hover {background:#ffffff18}
+.lesson-view button:focus-visible {z-index:1}
+.lesson-views,.lesson-materials {align-items:center}
+@media(min-width:801px) {
+  /* Bring the two course selectors into the top bar on short displays. */
+  body:has(.compact-course) {grid-template-columns:minmax(0,1fr)}
+  body:has(.compact-course) .top {grid-area:1/1}
+  body:has(.compact-course) .course-name {display:none}
+  main.compact-course {display:contents}
+  .compact-course .reader {grid-area:2/1}
+  .compact-course aside {
+    grid-area:1/1;margin-inline:170px 310px;
+    display:grid;grid-template-columns:minmax(115px,2fr) minmax(160px,3fr);gap:8px;
+    justify-self:center;align-self:center;background:none;border:0;padding:0;
+    width:min(485px,100vw - 480px);min-width:280px;overflow:visible
+  }
+  .compact-course aside .compact {display:contents}
+  .compact-course aside :is(.outline,label) {display:none}
+  .compact-course aside select {
+    grid-row:1;min-width:0;background:#234448;color:white;border-color:#58736e;
+    font-size:.9rem;font-weight:500;line-height:1.35;padding:.44rem .6rem
+  }
+}
+@container reader (max-width:1730px) {
+  .lesson-head {padding:.6rem clamp(14px,1.5cqw,26px);gap:.45rem 1rem}
+  .lesson-head h1 {font-size:clamp(1.1rem,1.75cqw,1.56rem)}
+  .lesson-views {gap:.36rem}
+  .lesson-view button[aria-pressed] {padding:.36rem .68rem;min-width:auto;font-size:.93rem}
+  .lesson-view button {min-height:38px}
+  .lesson-view .view-grip {min-width:28px}
+  .lesson-heading:has(#timer-wiring:not([hidden])) {column-gap:.8rem}
+  #wiring-pins {column-gap:.65rem}
+}
+@container reader (max-width:1400px) {
+  #wiring-pins {font-size:.77rem;column-gap:.55rem}
+  #wiring-pins b {font-size:.79rem}
+  .lesson-view button[aria-pressed] {padding-inline:.5rem;font-size:.87rem}
+  .lesson-view .view-grip {min-width:24px}
+  .lesson-views {gap:.28rem}
+  .wiring-options span {padding:.32rem .62rem}
+  .viewer {gap:12px;padding:12px}
+}
+@container reader (min-width:990px) {
+  .lesson-heading:has(#timer-wiring:not([hidden])) {flex:1}
+  .lesson-head:has(#timer-wiring:not([hidden])) {flex-wrap:nowrap}
+  .lesson-head:has(#timer-wiring:not([hidden])) .lesson-materials {flex-shrink:0}
+}
+@container reader (max-width:989px) {
+  .lesson-head {flex-wrap:wrap}
+  .lesson-head:has(#timer-wiring:not([hidden])) .lesson-materials {flex-basis:100%;justify-content:flex-start}
+  .lesson-views {gap:4px}
+  .lesson-view button {min-height:34px}
+  .lesson-view .view-grip {min-width:24px}
+}
+@container reader (max-width:680px) {
+  .lesson-head {padding:.45rem .7rem;gap:.45rem}
+  .lesson-view button[aria-pressed] {font-size:.82rem;padding:.24rem .45rem}
+  .lesson-view .view-grip:disabled {display:none}
+  .lesson-view .view-grip {min-width:23px}
+  .lesson-view button {min-height:32px}
+  .lesson-views {gap:5px}
+  .lesson-heading:has(#timer-wiring:not([hidden])) #kicker {display:none}
+  .viewer {gap:12px;padding:10px}
+}
+@media(max-width:600px) {
+  .viewer:has(:is(#schematic-pane,#period-pane,#simulator-pane):not([hidden])) {
+    grid-template-rows:repeat(var(--visible-panes),minmax(clamp(425px,139vw,820px),1fr))
+  }
+}
+@media(max-width:400px) {
+  .top .brand {font-size:1rem}
+  .top .brand .chip {width:26px;height:26px;margin-right:.1rem}
+  .top-actions {gap:4px}
+  .top-actions button {font-size:.78rem;padding-inline:.35rem}
+  .lesson-head .wiring-options label {font-size:.8rem}
+}
+@media(min-width:601px) {
+  .viewer:has(:is(#period-pane,#simulator-pane):not([hidden])) > .viewer-pane > .viewer-paper {
+    min-block-size:min(100cqh,550px)
+  }
+}
+@container (height < 850px) {
+  .viewer:not(:has(.viewer-pane:not([hidden],#period-pane,#simulator-pane))) > .viewer-pane > .viewer-paper {
+    inline-size:min(100cqw,90cqh);block-size:100%;aspect-ratio:auto
+  }
+}
+
+/* Keep the LCD and the controls for advancing time together. */
+.viewer-paper.simulator-paper {container:simulator / size;min-block-size:min(100cqh,550px)}
+#sheet-focus .simulator-paper {min-block-size:0}
+@container simulator (max-height:850px) {
+  #sim-panel,#sheet-focus #sim-panel {
+    padding:clamp(10px,2.4cqh,19px);
+    font-size:clamp(.81rem,min(3.55cqw,2.12cqh),1rem)
+  }
+  .sim-device {margin:.75em 0;padding:.85em}
+  .sim-glass {margin:.65em 0 .85em}
+  #sim-panel p {margin:.5em 0 .75em;line-height:1.32}
+  #sim-panel .sim-settings {margin-top:.8em;padding-top:.8em}
+  #sim-keys button {padding-block:.43em}
+}
+@container simulator (max-height:690px) {
+  #sim-panel>small {display:none}
+  #sim-panel h2 {font-size:1.3em}
+  #sim-panel .sim-device {margin:.55em 0;padding:.65em}
+  .sim-glass {margin:.4em 0 .6em;padding:.4em}
+  #sim-lcd {max-height:18cqh;object-fit:contain}
+  #sim-keys button {padding-block:.32em;gap:.22em}
+  #sim-panel .sim-settings {margin-top:.55em;padding-top:.55em}
+  .sim-actions {margin-top:.25em}
+  #sim-panel .sim-actions button,#sim-panel #sim-import {min-height:2.2em;padding-block:.32em}
+  #sim-panel p {margin:.42em 0 .55em}
+}
+@container simulator (max-height:565px) {
+  #sim-panel {padding:9px}
+  #sim-panel .sim-settings {margin-top:.4em;padding-top:.4em}
+  #sim-keys button b {display:none}
+  #sim-keys button span {position:static;font-size:.88em}
+  #sim-keys button {display:flex;align-items:center;justify-content:center;gap:.3em}
+  #sim-keys svg {width:1.3em;height:1.3em}
+  #sim-panel .sim-device {padding:.52em;margin:.42em 0}
+  .sim-glass {margin:.4em 0 .5em}
+  #sim-panel p {margin:.3em 0 .5em;line-height:1.25}
+  #sim-panel #sim-recovery {padding:.25em .5em}
 }
