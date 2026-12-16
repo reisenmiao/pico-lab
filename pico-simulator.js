@@ -14,8 +14,8 @@
 
   async function loadEngine() {
     const [{createSimulator}, response] = await Promise.all([
-      import('./simulator/engine.js?v=period-reminders-1'),
-      fetch('simulator/lock.wasm?v=period-reminders-1')
+      import('./simulator/engine.js?v=period-defaults-2'),
+      fetch('simulator/lock.wasm?v=period-defaults-2')
     ]);
     if (!response.ok) throw new Error('Simulator download failed (' + response.status + ')');
     const module = await WebAssembly.compile(await response.arrayBuffer());

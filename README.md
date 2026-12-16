@@ -26,10 +26,14 @@ switches to Period and waits for B4. Press B4 to lock until the next listed time
 
 ### Daily lock reminders in Period
 
-Choose **+ Add reminder** in Pico Controller to set up to eight daily
-reminders. Choose **Apply to Pico** to save them alongside the unlock
-times. The list starts empty. Remove every reminder and apply again
-to disable them.
+The default reminders are **09:00, 11:00, 16:00 and 19:00**. The default
+unlock times are **08:00, 10:00, 15:00 and 17:00**. **Read Pico** loads
+your saved times. **Restore defaults** resets both lists in the editor.
+Choose **Apply to Pico** to save them on the device.
+
+Each list holds up to eight times. Narrow sheets show four at a time.
+Use the range button by the list heading to see the other times.
+Remove every reminder and apply again to disable reminders.
 
 When Period is open, the LCD shows **Lock phone now** and blinks once
 per second for 30 seconds. Press B4 to start the five-second locking

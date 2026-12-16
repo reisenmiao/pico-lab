@@ -4,9 +4,10 @@
   const panel = get('panel');
   const manual = get('manual'), day = get('day'), time = get('time'), fields = get('fields');
   const apply = get('apply'), read = get('read');
-  const unlocks = timeList(get('slots'), get('add'), 'Unlock time', 1);
-  const reminders = timeList(get('reminders'), get('add-reminder'), 'Lock reminder', 0);
-  const defaults = [480, 600, 900, 1020];
+  const unlocks = timeList('slots', get('add'), 'Unlock time', 1);
+  const reminders = timeList('reminders', get('add-reminder'), 'Lock reminder', 0);
+  const defaultUnlocks = ['08:00', '10:00', '15:00', '17:00'];
+  const defaultReminders = ['09:00', '11:00', '16:00', '19:00'];
   const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const week = 7 * 86400;
   const drafts = new Map();
@@ -47,19 +48,32 @@
     get('next').textContent = validate(now, times, []) ? '—' : display(target);
     apply.disabled = busy || !navigator.serial || !!error;
     read.disabled = busy || !navigator.serial;
+    get('defaults').disabled = busy;
     get('add').disabled = times.length >= 8;
     get('add-reminder').disabled = alerts.length >= 8;
   }
   function changed() {
-    if (navigator.serial) status('Ready to send to the unlocked ' + board + ' Pico.');
+    if (navigator.serial) status('Ready to send to the ' + board + ' Pico.');
     preview();
   }
   // Keep the edit flags independent so applying a reminder cannot overwrite
   // a different unlock schedule on a newly connected Pico (or vice versa).
-  function timeList(group, add, label, minimum) {
+  function timeList(id, add, label, minimum) {
+    const group = get(id), page = get(id + '-page');
     const values = () => [...group.querySelectorAll('input')].map(el => el.value);
     const list = {group, values, show, edited: false};
-    function show(entries, edited = false) {
+    // Narrow sheets fit four times per list. Leave every input in the
+    // form so changing pages never drops an edit or skips validation.
+    function showPage(later) {
+      const count = group.children.length;
+      page.hidden = count <= 4;
+      group.toggleAttribute('data-later', later);
+      const range = later ? '1–4' : count === 5 ? '5' : '5–' + count;
+      page.textContent = later ? '‹ ' + range : range + ' ›';
+      page.setAttribute('aria-label', 'Show ' + label.toLowerCase() + ' ' + range);
+      page.onclick = () => showPage(!later);
+    }
+    function show(entries, edited = false, focusIndex = 0) {
       list.edited = edited;
       group.replaceChildren();
       entries.forEach((value, i) => {
@@ -75,24 +89,26 @@
         remove.setAttribute('aria-label', 'Remove ' + label.toLowerCase() + ' ' + (i + 1));
         remove.onclick = () => {
           row.remove();
-          show(values(), true);
+          show(values(), true, Math.min(i, group.children.length - 1));
           changed();
           (group.children[Math.min(i, group.children.length - 1)]?.firstChild ?? add).focus();
         };
         row.append(input, remove);
         group.append(row);
       });
+      showPage(focusIndex >= 4);
     }
     add.onclick = () => {
       if (group.children.length >= 8) return;
-      show([...values(), ''], true);
+      show([...values(), ''], true, group.children.length);
       group.lastElementChild.firstChild.focus();
       changed();
     };
     return list;
   }
   get('defaults').onclick = () => {
-    unlocks.show(defaults.map(hhmm), true);
+    unlocks.show(defaultUnlocks, true);
+    reminders.show(defaultReminders, true);
     changed();
   };
   fields.oninput = event => {
@@ -222,7 +238,6 @@
       if (error.name === 'NotFoundError') status('No port selected. Choose the unlocked Pico to continue.');
       else {
         status(error instanceof DOMException ? 'Port unavailable. Check the cable and close other serial monitors.' : error.message, 'error');
-        panel.querySelector('details').open = true;
       }
     } finally {
       busy = fields.disabled = false;
@@ -237,6 +252,7 @@
     if (board === next) return;
     ++generation;
     clearInterval(timer);
+    get('help').hidePopover?.();
     if (board) {
       drafts.set(board, { values: unlocks.values(), edited: unlocks.edited,
         reminders: reminders.values(), remindersEdited: reminders.edited, manual: !manual.hidden,
@@ -249,15 +265,14 @@
     get(manual.hidden ? 'computer' : 'custom').checked = true;
     day.selectedIndex = draft?.day ?? 0;
     time.value = draft?.time ?? '';
-    unlocks.show(draft?.values ?? defaults.map(hhmm), draft?.edited);
-    reminders.show(draft?.reminders ?? [], draft?.remindersEdited);
+    unlocks.show(draft?.values ?? defaultUnlocks, draft?.edited);
+    reminders.show(draft?.reminders ?? defaultReminders, draft?.remindersEdited);
     panel.scrollTop = 0;
-    panel.querySelector('details').open = false;
     get('board').textContent = board;
-    get('uf2').href = 'assets/arduino/Project_15_Timer_Phone_Lock_' + board + '.uf2?v=period-reminders-1';
+    get('uf2').href = 'assets/arduino/Project_15_Timer_Phone_Lock_' + board + '.uf2?v=period-defaults-2';
     get('uf2').textContent = board + ' firmware (UF2)';
-    status(navigator.serial ? 'Connect an unlocked Pico by USB. Read Pico loads the saved schedule.'
-      : 'Use desktop Edge or Chrome with USB serial access to read or apply settings.');
+    status(navigator.serial ? 'Connect an unlocked Pico by USB.'
+      : 'Use desktop Edge or Chrome for USB access.');
     preview();
     timer = setInterval(preview, 1000);
   }
@@ -266,8 +281,8 @@
     const draft = drafts.get(wiring);
     const seconds = board === wiring ? clock() : draft?.manual
       ? draft.day * 86400 + minutes(draft.time) * 60 : localSeconds();
-    const times = board === wiring ? sorted(unlocks.values()) : draft ? sorted(draft.values) : [...defaults];
-    const alerts = sorted(board === wiring ? reminders.values() : draft?.reminders ?? []);
+    const times = sorted(board === wiring ? unlocks.values() : draft?.values ?? defaultUnlocks);
+    const alerts = sorted(board === wiring ? reminders.values() : draft?.reminders ?? defaultReminders);
     if (validate(seconds, times, alerts)) return null;
     return { seconds, times, reminders: alerts };
   }

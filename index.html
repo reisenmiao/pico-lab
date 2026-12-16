@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=period-reminders-1">
-<script defer src="pico-catalog.js?v=period-reminders-1"></script>
-<script defer src="pico-period.js?v=period-reminders-1"></script>
-<script defer src="sim-lcd.js?v=period-reminders-1"></script>
-<script defer src="pico-simulator.js?v=period-reminders-1"></script>
-<script defer src="pico-course.js?v=period-reminders-1"></script>
+<link rel="stylesheet" href="pico-course.css?v=period-defaults-2">
+<script defer src="pico-catalog.js?v=period-defaults-2"></script>
+<script defer src="pico-period.js?v=period-defaults-2"></script>
+<script defer src="sim-lcd.js?v=period-defaults-2"></script>
+<script defer src="pico-simulator.js?v=period-defaults-2"></script>
+<script defer src="pico-course.js?v=period-defaults-2"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -153,43 +153,53 @@
           <div><small>Next unlock</small><span id="period-next"></span></div>
         </div>
         <fieldset id="period-fields">
-          <legend>Set the clock</legend>
+          <legend class="sr-status">Set the clock</legend>
           <div class="wiring-options">
             <label><input type="radio" name="clock-source" id="period-computer" value="computer" checked><span>Computer time</span></label>
             <label><input type="radio" name="clock-source" id="period-custom" value="manual"><span>Manual</span></label>
           </div>
           <div id="period-manual" hidden>
-            <label>Day<select id="period-day">
+            <label><span class="sr-status">Day</span><select id="period-day">
               <option>Monday</option><option>Tuesday</option><option>Wednesday</option>
               <option>Thursday</option><option>Friday</option><option>Saturday</option><option>Sunday</option>
             </select></label>
-            <label>Time<input id="period-time" type="time" required></label>
+            <label><span class="sr-status">Time</span><input id="period-time" type="time" required></label>
           </div>
           <div class="period-row">
             <h3 id="period-reminder-label">Daily lock reminders</h3>
-            <button type="button" id="period-add-reminder" aria-controls="period-reminders">+ Add reminder</button>
+            <button type="button" class="period-page" id="period-reminders-page" aria-controls="period-reminders" hidden></button>
+            <button type="button" id="period-add-reminder" aria-controls="period-reminders" aria-label="+ Add reminder">+ Add<span> reminder</span></button>
           </div>
           <div id="period-reminders" class="period-times" role="group" aria-labelledby="period-reminder-label"></div>
-          <p id="period-reminder-help">In <b>Period</b>, the LCD blinks for 30 seconds at each reminder while unlocked. Press <b>B4</b> to start locking or <b>B1&ndash;B3</b> to dismiss.</p>
           <div class="period-row">
             <h3 id="period-label">Daily unlock times</h3>
-            <button type="button" id="period-defaults">Restore defaults</button>
+            <button type="button" class="period-page" id="period-slots-page" aria-controls="period-slots" hidden></button>
+            <button id="period-add" type="button" aria-controls="period-slots" aria-label="+ Add time">+ Add<span> time</span></button>
           </div>
           <div id="period-slots" class="period-times" role="group" aria-labelledby="period-label"></div>
-          <button id="period-add" type="button" aria-controls="period-slots">+ Add time</button>
           <p id="period-invalid" role="alert"></p>
+          <p id="period-reminder-help">The LCD blinks for 30 seconds. Press <b>B4</b> to lock until the next unlock time or <b>B1&ndash;B3</b> to dismiss.</p>
         </fieldset>
-        <p>Press <b>B4</b> to lock until the next unlock time. After a restart, <b>?</b> marks the last saved time. Check it with B4 or apply the clock again.</p>
         <div class="period-usb">
           <p id="period-status" role="status"></p>
           <div class="period-row">
             <button type="button" id="period-read">Read Pico</button>
             <button type="button" id="period-apply">Apply to Pico</button>
           </div>
-          <details><summary>First setup or no response?</summary>
+          <div class="period-row period-support">
+            <button type="button" popovertarget="period-help">Setup &amp; help</button>
+            <button type="button" id="period-defaults" aria-controls="period-reminders period-slots" title="Restore both daily schedules">Restore defaults</button>
+          </div>
+          <div id="period-help" popover aria-labelledby="period-help-title">
+            <div class="period-row">
+              <h3 id="period-help-title">Pico Controller setup</h3>
+              <button type="button" popovertarget="period-help" popovertargetaction="hide" aria-label="Close setup help">&times;</button>
+            </div>
             <p>Install the updated <a id="period-uf2" download></a> on your unlocked Pico or Pico H once. Copy it to RPI-RP2 in BOOTSEL mode. This replaces the current sketch.</p>
             <p>Then connect the Pico normally with a USB data cable in Edge or Chrome. Close other serial monitors. Choose <b>Read Pico</b> to load its saved times before editing.</p>
-          </details>
+            <p><b>Restore defaults</b> resets both lists. <b>Apply to Pico</b> saves them and sets the clock. After a restart, <b>?</b> marks the last saved time. Check it with B4 or apply the clock again.</p>
+            <p>In Period, the LCD blinks for 30 seconds at each reminder while unlocked. Press <b>B4</b> to lock until the next unlock time or <b>B1&ndash;B3</b> to dismiss.</p>
+          </div>
         </div>
       </div>
     </div>

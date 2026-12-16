@@ -73,12 +73,12 @@ uint32_t secondsLeft(uint64_t now) {
 // A monotonic software clock with a weekday, independent of the Normal timer.
 // Restore a checkpoint after reboot. Elapsed time without power is unknown.
 const char* days[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
-// Daily unlock times are minutes after midnight, always in ascending order.
+// Both daily schedules use minutes after midnight, in ascending order.
 const int maxSlots = 8;
 uint16_t slots[maxSlots] = {480, 600, 900, 1020};
 int slotCount = 4;
-uint16_t reminders[maxSlots] = {};
-int reminderCount = 0;
+uint16_t reminders[maxSlots] = {540, 660, 960, 1140};
+int reminderCount = 4;
 const uint32_t reminderDuration = 30000;
 uint64_t nextReminderMs = 0, reminderUntil = 0;
 bool lcdLit = true;

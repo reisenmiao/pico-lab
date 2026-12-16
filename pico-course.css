@@ -145,62 +145,108 @@ html:has(.lesson-view.dragging) * {cursor:default}
   .wiring-options span {padding-inline:.65rem}
 }
 @media(forced-colors:active) {.wiring-options input:checked + span {outline:2px solid Highlight}}
-#period-panel {min-height:0;overflow:auto;overscroll-behavior:contain;padding:clamp(12px,4cqw,26px);font-size:clamp(.84rem,3.55cqw,1rem);color:var(--ink);scrollbar-width:thin}
+/* Match the controller's density to the available sheet, including enlarged view. */
+.viewer-paper.period-paper {container:period / size;grid-template-rows:minmax(0,1fr);min-block-size:min(100cqh,550px)}
+#period-panel {
+  --space:clamp(4px,3.8cqh - 16px,1em);
+  display:flex;flex-direction:column;min-height:0;overflow:auto;overscroll-behavior:contain;
+  padding:clamp(9px,min(3.8cqw,3cqh),28px);font-size:clamp(.82rem,min(3.55cqw,2.1cqh),1.07rem);
+  color:var(--ink);scrollbar-width:thin
+}
+#period-panel>* {flex:none}
 #period-panel:focus-visible {outline:2px solid #e59528;outline-offset:-3px}
 #period-panel button:enabled:hover {background:#e2efd2}
 #period-panel :is(h2,h3,p) {margin:0}
 #period-panel>small {margin:0;color:#41714d;font-size:clamp(.65rem,3cqw,.8rem)}
 #period-panel h2 {font-size:clamp(1.05rem,5cqw,1.45rem);line-height:1.15}
-#period-panel h3,#period-fields legend {font:650 1em/1.35 "Segoe UI",sans-serif;padding:0}
-#period-panel p {font-size:.92em;line-height:1.4;color:#455e58}
+#period-panel h3 {font:650 1em/1.35 "Segoe UI",sans-serif}
+#period-panel p {font-size:.92em;line-height:1.35;color:#455e58}
 .period-row,.period-preview {display:flex;justify-content:space-between;align-items:center;gap:.45em}
-.period-times button {padding:0;width:2em;height:2em;flex-shrink:0;font:1.23em/1 "Segoe UI",sans-serif;color:#456159}
-.period-preview {background:var(--ink);border-radius:8px;padding:.9em 1em;margin:1.1em 0;color:white}
+.period-preview {background:var(--ink);border-radius:8px;padding:.7em .95em;margin:var(--space) 0;color:white}
 .period-preview div {flex:1}
-.period-preview div + div {border-left:1px solid #547174;padding-left:1.2em;color:var(--lime)}
-.period-preview small {color:#b6d2cc;margin:0 0 .23em;font-size:.81em}
-.period-preview span {font:600 clamp(.94rem,4.35cqw,1.55rem)/1.3 Consolas,monospace;white-space:nowrap}
-#period-fields {margin:0 0 .7em;padding:0;min-width:0;border:none}
-#period-fields .wiring-options {margin:.5em 0 1em}
+.period-preview div + div {border-left:1px solid #547174;padding-left:.9em;color:var(--lime)}
+.period-preview small {color:#b6d2cc;margin:0 0 .15em;font-size:.81em}
+.period-preview span {font:600 clamp(.94rem,4.35cqw,1.55rem)/1.25 Consolas,monospace;white-space:nowrap}
+#period-fields {margin:0;padding:0;min-width:0;border:none}
 #period-fields .wiring-options label {flex:1;font-size:.95em}
-#period-fields .wiring-options span {padding:.52em .1em}
-#period-panel input[type=time],#period-panel select {width:100%;min-width:0;font:500 1em/1.4 "Segoe UI",sans-serif;color:var(--ink);background:white;letter-spacing:normal;text-transform:none;padding:.46em .5em;border:1px solid #b6c8c0;border-radius:7px}
+#period-fields .wiring-options span {padding:.45em .1em}
+#period-panel input[type=time],#period-panel select {
+  width:100%;min-width:0;height:2.45em;font:500 1em/1.3 "Segoe UI",sans-serif;
+  color:var(--ink);background:white;letter-spacing:normal;text-transform:none;
+  padding:.15em .5em;border:1px solid #b6c8c0;border-radius:7px
+}
 #period-panel input[type=time]:focus-visible {outline:3px solid #e59528;outline-offset:1px}
-#period-manual,.period-times {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5em .85em;margin:.45em 0}
-#period-manual label {font:inherit;font-weight:600;letter-spacing:0;text-transform:none}
-#period-manual :is(input,select) {margin-top:.35em;display:block;height:2.65em}
-.period-times div {display:flex;gap:.1em;align-items:center}
-.period-times button,#period-defaults,#period-add,#period-add-reminder {border:0;background:transparent;color:#226451}
-#period-defaults,#period-add,#period-add-reminder {padding:.33em .25em;font-size:.92em;font-weight:600}
-#period-add,#period-add-reminder {padding-inline:.5em;background:#edf3ee}
-#period-panel #period-reminder-help {margin:.3em 0 .82em}
-.period-times:empty {display:none}
+#period-fields .period-row {margin-top:var(--space)}
+#period-manual,.period-times {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4em .8em;margin-top:.4em}
+#period-manual label {font:inherit;margin:0}
+#period-manual :is(input,select) {display:block}
+.period-times div {display:flex;align-items:center}
+.period-times button,.period-support button,#period-fields .period-row button {border:0;background:transparent;color:#226451}
+.period-times button {padding:0;width:1.8em;height:1.9em;flex-shrink:0;font:1.2em/1 "Segoe UI",sans-serif}
+.period-support button,#period-fields .period-row button {padding:.3em .5em;font-size:.92em;font-weight:600;min-height:24px}
+#period-fields .period-row button:last-child {background:#edf3ee}
+#period-fields .period-row .period-page {margin-left:auto;padding-inline:.15em}
+#period-panel #period-reminder-help,#period-panel #period-invalid:not(:empty) {margin-top:var(--space)}
+.period-times:empty,#period-invalid:not(:empty) + #period-reminder-help,#period-fields:has(#period-reminders:empty) #period-reminder-help {display:none}
 #period-panel #period-invalid,#period-panel [data-kind=error] {color:#a23022}
-#period-invalid:not(:empty) {margin-top:.4em}
-.period-usb {border-top:1px solid #d5e0da;margin-top:.85em;padding-top:.8em}
+.period-usb {margin-top:auto;padding-top:var(--space)}
+#period-panel #period-status {border-top:1px solid #d5e0da;padding-top:var(--space)}
 #period-panel [data-kind=success] {color:#116446;font-weight:600}
-.period-usb .period-row {margin:.72em 0}
-.period-usb .period-row button {flex:1;min-height:2.65em;font-weight:600;font-size:.98em}
+.period-usb .period-row {margin-top:.55em}
+.period-usb .period-row:not(.period-support) button {flex:1;min-height:2.5em;font-weight:600;font-size:.98em}
 #period-panel #period-apply {background:var(--ink);color:white;border-color:var(--ink)}
 #period-panel #period-apply:enabled:hover {background:#26564e}
-.period-usb summary,.period-usb a {cursor:pointer;font-size:.92em;color:#17664e;font-weight:600}
-#period-panel details p {margin-top:.5em}
-@container (max-width:480px) {
-  .period-preview {padding:.75em .85em;margin:.82em 0}
-  .period-preview div + div {padding-left:.75em}
-  #period-panel .period-row button {padding-inline:.3em}
+#period-help {width:min(440px,92vw);max-height:92dvh;border:1px solid #beccc7;border-radius:10px;padding:1.15rem;box-shadow:0 10px 42px #132f3238;color:var(--ink);font-size:1rem}
+#period-help::backdrop {background:#0d282c66}
+#period-help a {color:#17664e;font-weight:600}
+#period-panel #period-help p {margin-top:.85em}
+#period-help button {padding:.1em .55em;font-size:1.2em}
+@container period (min-width:680px) {
+  .period-times {grid-template-columns:repeat(4,minmax(0,1fr))}
+  .period-page {display:none}
+}
+@container period (width < 680px) {
+  .period-times:not([data-later])>div:nth-child(n+5),.period-times[data-later]>div:nth-child(-n+4) {display:none}
+}
+@container period (min-height:650px) {
+  #period-panel:has(#period-manual[hidden]) {--space:clamp(12px,4cqh - 12px,1.35em)}
+}
+@container period (max-width:370px) {
+  .period-page:not([hidden]) + button span {display:none}
+}
+@container period (max-width:410px) {
+  .period-preview {padding:.55em .65em}
+  .period-preview div + div {padding-left:.6em}
+  .period-times,#period-manual {column-gap:.4em}
   .period-times button {width:1.55em}
-  .period-times,#period-manual {gap:.4em}
-  #period-panel select {padding-inline:.25em}
+  #period-panel input[type=time],#period-panel select {padding-inline:.25em}
+  .period-support button {padding-inline:.2em}
 }
-@container (max-width:365px) {
-  .period-times {grid-template-columns:1fr}
-  #period-panel #period-manual {grid-template-columns:1fr}
+@container period (max-height:600px) {
+  #period-panel:has(#period-manual[hidden]) {--space:clamp(4px,6cqh - 22px,12px)}
+  #period-panel {padding:10px}
+  #period-panel>small {display:none}
+  #period-panel h2 {font-size:1.22em;line-height:1.35}
+  .period-preview {padding:.45em .65em}
+  #period-panel input[type=time],#period-panel select {height:2.15em}
+  #period-fields .wiring-options span {padding:.25em .1em}
+  #period-manual,.period-times {row-gap:4px;margin-top:4px}
+  .period-usb .period-row {margin-top:4px}
+  .period-usb .period-row:not(.period-support) button {padding-block:.25em;min-height:2.15em}
 }
-@container (max-width:280px) {
-  #period-panel .period-row,.period-preview {flex-direction:column;align-items:stretch}
-  .period-preview div + div {padding:0;border:0}
-  #period-fields .wiring-options {flex-direction:column}
+@container period (max-height:505px) {
+  #period-panel #period-reminder-help {display:none}
+  #period-panel:has(#period-invalid:not(:empty)) #period-status {display:none}
+}
+@container period (max-height:465px) {
+  #period-panel {padding:7px 9px}
+  .period-preview {padding-block:.25em}
+  #period-panel #period-status {padding-top:2px}
+  .period-usb .period-row {margin-top:2px}
+}
+@container period (max-height:445px) {
+  #period-panel:has(#period-manual:not([hidden])) {--space:3px}
+  #period-panel input[type=time],#period-panel select,.period-times button {height:26px}
 }
 .viewer {position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr);min-height:0;gap:clamp(.65rem,2vw,2rem);padding:clamp(.6rem,2vh,1.5rem) clamp(.75rem,2vw,1.5rem);overflow:hidden;--sheet-ratio:.79}
 .viewer.split {grid-template-columns:repeat(var(--visible-panes),minmax(0,1fr))}
@@ -219,7 +265,6 @@ html:has(.lesson-view.dragging) * {cursor:default}
 .circuit-paper img {object-fit:contain}
 .circuit-paper p {margin:0;font-size:clamp(.65rem,3cqw,.95rem)}
 .circuit-paper p a {display:inline;color:inherit;text-underline-offset:.15em}
-.period-paper {grid-template-rows:minmax(0,1fr)}
 .departing-paper {position:absolute;pointer-events:none;z-index:0}
 .pager {display:flex;justify-content:space-between;align-items:center;gap:.25rem;padding:0 .55rem}
 .pager button {padding:.2rem .45rem;font-size:.82rem}
@@ -302,9 +347,8 @@ html:has(.lesson-view.dragging) * {cursor:default}
 #sheet-focus .expand-sheet {display:none}
 #sheet-focus :is(.diagram,#sheet,#blocks,#sweep-blocks) {cursor:zoom-out}
 #sheet-focus .source-code {font-size:clamp(.95rem,1.45cqw,1.2rem)}
-#sheet-focus:has(.period-paper) {width:min(96vw,960px)}
-#sheet-focus #period-panel {font-size:clamp(1rem,2cqw,1.2rem);padding:clamp(14px,4cqw,40px)}
-#sheet-focus #period-panel h2 {font-size:1.55em}
+#sheet-focus:has(.period-paper) {width:min(96vw,960px);height:min(96dvh,850px)}
+#sheet-focus .period-paper {min-block-size:0}
 #sheet-focus:has(.guide-paper) {width:min(96vw,max(900px,71dvh))}
 #sheet-focus .guide-paper .stage:has(#sheet:not([hidden])) {display:block;overflow:auto}
 #sheet-focus #sheet {height:auto}

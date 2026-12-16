@@ -25,6 +25,28 @@ assert.deepEqual(WebAssembly.Module.imports(wasm), []);
 
 {
   const sim = fresh();
+  const times = [480, 600, 900, 1020];
+  assert.deepEqual(Array.from({length: sim.slotCount()}, (_, i) => sim.slot(i)), times);
+  advanceProgram(sim);
+  sim.tap(4); // Confirm Monday midnight without applying a controller schedule.
+  assert.equal(sim.program(), PERIOD);
+  for (const hour of [9, 11, 16, 19, 24 + 9]) {
+    sim.advance(sim.untilReminder());
+    assert.equal(sim.clock(), hour * 3600);
+    assert.equal(detail(sim), "Lock phone now");
+    sim.tap(3);
+  }
+  assert(sim.applySchedule({seconds: 0, times, reminders: []}));
+  sim.reboot();
+  sim.tap(4);
+  sim.tap(4);
+  assert.equal(sim.program(), PERIOD);
+  assert.equal(sim.recovered(), 0);
+  assert.equal(sim.untilReminder(), 0, "an empty saved list overrides the factory reminders");
+}
+
+{
+  const sim = fresh();
   sim.apply(0, 1, 360);
   sim.tap(4);
   sim.advance(sim.untilConfirm());
