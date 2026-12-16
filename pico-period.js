@@ -241,9 +241,14 @@
       if (current.reminders === null && alerts.length) {
         throw new Error('Install the updated Chapter 15 firmware to use lock reminders. No settings were sent.');
       }
-      if ((!unlocks.edited && current.times.join() !== times.join()) ||
-          (!reminders.edited && current.reminders && current.reminders.join() !== alerts.join())) {
-        return { ...current, review: true };
+      // Only import conflicting saved times for review. An empty Pico reminder
+      // list must leave the displayed reminders intact, even during unlock review.
+      const reviewUnlocks = !unlocks.edited && current.times.join() !== times.join();
+      const reviewReminders = !reminders.edited && current.reminders?.length > 0 &&
+        current.reminders.join() !== alerts.join();
+      if (reviewUnlocks || reviewReminders) {
+        return { review: true, times: reviewUnlocks ? current.times : null,
+          reminders: reviewReminders ? current.reminders : null };
       }
       const now = clock();
       // The slash with no following times explicitly disables all reminders.
@@ -281,12 +286,17 @@
     try {
       const result = await window.picoConnection.withSettingsPort(port => exchange(port, write, revision));
       if (revision !== generation) return;
-      if (!result.review || !unlocks.edited) unlocks.show(result.times.map(hhmm));
-      if (result.reminders && (!result.review || !reminders.edited)) reminders.show(result.reminders.map(hhmm));
+      if (result.times) unlocks.show(result.times.map(hhmm));
+      if (result.reminders) reminders.show(result.reminders.map(hhmm));
+      if (result.review) {
+        const loaded = result.times && result.reminders ? 'schedule' : result.times ? 'unlock times' : 'reminders';
+        status('Loaded the Pico’s ' + loaded + '. Review and apply again.');
+        return;
+      }
       const reported = result.seconds === -1 ? 'Clock unset' : display(result.seconds) + ':' + pad(result.seconds % 60);
-      if (result.review) status('Loaded a different schedule from the Pico and kept your edits. Review and apply again.');
-      else if (write) status('Saved on ' + board + ' · ' + reported + '. ' +
-        (result.reminders?.length ? 'Lock reminders are on in Period.' : 'Press B4 to start a Period lock.'), 'success');
+      if (write) status('Saved on ' + board + ' · ' + reported + '. ' +
+        (result.reminders?.length ? `Verified ${result.reminders.length} lock reminder${result.reminders.length === 1 ? '' : 's'}.`
+          : 'Press B4 to start a Period lock.'), 'success');
       else if (result.reminders === null) status(board + ' · ' + reported + '. Unlock times loaded. Update the firmware for lock reminders.');
       else status(board + ' · ' + reported + '. Unlock times and reminders loaded.', 'success');
     } catch (error) {
