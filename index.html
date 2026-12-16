@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=course-layout-3">
-<script defer src="pico-catalog.js?v=period-defaults-2"></script>
-<script defer src="pico-period.js?v=apply-reminders-4"></script>
+<link rel="stylesheet" href="pico-course.css?v=period-clock-5">
+<script defer src="pico-catalog.js?v=period-clock-5"></script>
+<script defer src="pico-period.js?v=period-clock-5"></script>
 <script defer src="sim-lcd.js?v=course-layout-3"></script>
-<script defer src="pico-simulator.js?v=course-layout-3"></script>
-<script defer src="pico-course.js?v=course-layout-3"></script>
+<script defer src="pico-simulator.js?v=period-clock-5"></script>
+<script defer src="pico-course.js?v=period-clock-5"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -149,8 +149,9 @@
         <small>Project 15 / <span id="period-board"></span></small>
         <h2 id="period-heading">Pico Controller</h2>
         <div class="period-preview">
-          <div><small>Clock to send</small><span id="period-clock"></span></div>
-          <div><small>Next unlock</small><span id="period-next"></span></div>
+          <div><small>Now</small><span id="period-clock"></span></div>
+          <div><small>Phone in</small><span id="period-phone-in"></span><sup id="period-phone-in-day" title="Tomorrow" aria-label="Tomorrow" hidden>+1</sup></div>
+          <div><small>Next unlock</small><span id="period-next"></span><sup id="period-next-day" title="Tomorrow" aria-label="Tomorrow" hidden>+1</sup></div>
         </div>
         <fieldset id="period-fields">
           <legend class="sr-status">Set the clock</legend>
@@ -200,6 +201,7 @@
             <p>Install the updated <a id="period-uf2" download></a> on your unlocked Pico or Pico H once. Copy it to RPI-RP2 in BOOTSEL mode. This replaces the current sketch.</p>
             <p>Then connect the Pico normally with a USB data cable in Edge or Chrome. Close other serial monitors. Choose <b>Read Pico</b> to load its saved times before editing.</p>
             <p><b>Restore defaults</b> resets both lists. <b>Apply to Pico</b> saves them and sets the clock. After a restart, <b>?</b> marks the last saved time. Check it with B4 or apply the clock again.</p>
+            <p>In Period, the top row shows the current time. <b>In</b> shows the next phone reminder and <b>Out</b> shows when the drawer will open if you lock it now. In the controller, <b>+1</b> means tomorrow.</p>
             <p>In Period, the LCD blinks for 30 seconds at each reminder while unlocked. Press <b>B4</b> to lock until the next unlock time or <b>B1&ndash;B3</b> to dismiss.</p>
           </div>
         </div>

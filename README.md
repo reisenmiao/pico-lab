@@ -37,6 +37,11 @@ new field disappears. At eight entries, use **Edit** to remove a time.
 On narrow sheets, the range button shows the other entries.
 Remove every reminder and apply again to disable reminders.
 
+The Period LCD shows the current time in 24-hour format on the top row.
+**In** shows when to put your phone away. **Out** shows when the drawer
+will open if you press B4 now. The two schedules advance independently.
+In Pico Controller, **+1** means tomorrow. A dash means no reminder is active.
+
 When Period is open, the LCD shows **Lock phone now** and blinks once
 per second for 30 seconds. Press B4 to start the five-second locking
 countdown, or B1, B2 or B3 to dismiss. The reminder alone leaves the

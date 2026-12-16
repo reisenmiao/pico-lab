@@ -163,10 +163,12 @@ html:has(.lesson-view.dragging) * {cursor:default}
 #period-panel p {font-size:.92em;line-height:1.35;color:#455e58}
 .period-row,.period-preview {display:flex;justify-content:space-between;align-items:center;gap:.45em}
 .period-preview {background:var(--ink);border-radius:8px;padding:.7em .95em;margin:var(--space) 0;color:white}
-.period-preview div {flex:1}
+.period-preview div {flex:1;white-space:nowrap}
 .period-preview div + div {border-left:1px solid #547174;padding-left:.9em;color:var(--lime)}
+.period-preview div:nth-child(2) {color:#ffd797}
 .period-preview small {color:#b6d2cc;margin:0 0 .15em;font-size:.81em}
-.period-preview span {font:600 clamp(.94rem,4.35cqw,1.55rem)/1.25 Consolas,monospace;white-space:nowrap}
+.period-preview span {font:600 clamp(.94rem,4.35cqw,1.55rem)/1.25 Consolas,monospace}
+.period-preview sup {font:600 .75em/1 Consolas,monospace;margin-left:.25em}
 #period-fields {margin:0;padding:0;min-width:0;border:none}
 #period-fields .wiring-options label {flex:1;font-size:.95em}
 #period-fields .wiring-options span {padding:.45em .1em}
@@ -223,6 +225,8 @@ html:has(.lesson-view.dragging) * {cursor:default}
   #period-panel:has(#period-manual[hidden]) {--space:clamp(12px,4cqh - 12px,1.35em)}
 }
 @container period (max-width:370px) {
+  .period-preview small {font-size:clamp(.6rem,3.15cqw,.81em);letter-spacing:.02em}
+  .period-preview div:first-child {flex:.8}
   #period-fields .period-row {gap:.22em}
   #period-fields .period-row button {padding-inline:.32em}
   #period-fields .period-row:has(.period-done:not([hidden])) h3 {font-size:.92em}

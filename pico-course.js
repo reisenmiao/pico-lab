@@ -16,8 +16,8 @@
   const periodControl = get('period-control'), periodPane = get('period-pane');
   const sweepControl = get('sweep-control');
   const wiringPanel = get('timer-wiring');
-  const timerVersion = 'period-defaults-2';
-  const timerAsset = path => wiring ? path + '?v=period-defaults-2' : path;
+  const timerVersion = 'period-clock-5';
+  const timerAsset = path => wiring ? path + '?v=period-clock-5' : path;
   const wiringKey = 'pico-course:timer-wiring';
   const wiringProfiles = {
     r2: {

@@ -8,13 +8,12 @@
   const reminders = timeList('reminders', get('add-reminder'), 'Lock reminder', 0);
   const defaultUnlocks = ['08:00', '10:00', '15:00', '17:00'];
   const defaultReminders = ['09:00', '11:00', '16:00', '19:00'];
-  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const week = 7 * 86400;
   const drafts = new Map();
-  let board, timer, generation = 0, busy = false, editing, nextTimes = [];
+  let board, timer, generation = 0, busy = false, editing, nextTimes = [], nextReminders = [];
   const pad = n => String(n).padStart(2, '0');
   const hhmm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
-  const display = s => weekdays[Math.floor(s / 86400) % 7] + ' ' + hhmm(Math.floor(s / 60) % 1440);
+  const display = s => hhmm(Math.floor(s / 60) % 1440);
   const minutes = value => /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
     ? Number(value.slice(0, 2)) * 60 + Number(value.slice(3)) : NaN;
   function localSeconds() {
@@ -25,11 +24,14 @@
     return manual.hidden ? localSeconds() : day.selectedIndex * 86400 + minutes(time.value) * 60;
   }
   const sorted = values => values.map(minutes).sort((a, b) => a - b);
-  function validate(seconds, times, alerts) {
-    if (!Number.isFinite(seconds)) return 'Enter a time for the clock.';
-    if (!times.length || times.length > 8 || alerts.length > 8) return 'Use 1–8 unlock times and up to 8 lock reminders.';
+  function unlockError(times) {
+    if (!times.length || times.length > 8) return 'Use 1–8 unlock times.';
     if (times.some(Number.isNaN)) return 'Fill in each unlock time or remove the empty field.';
     if (new Set(times).size !== times.length) return 'Choose a different time for each unlock.';
+    return '';
+  }
+  function reminderError(alerts) {
+    if (alerts.length > 8) return 'Use up to 8 lock reminders.';
     if (alerts.some(Number.isNaN)) return 'Fill in each reminder time or remove the empty field.';
     if (new Set(alerts).size !== alerts.length) return 'Choose a different time for each reminder.';
     return '';
@@ -39,20 +41,31 @@
     get('status').dataset.kind = kind;
   }
   // Clock ticks only refresh the preview. Schedule validation runs on edits.
+  function displayNext(id, schedule, now, duration = 0) {
+    const today = schedule.find(t => t * 60 + duration > now);
+    const value = schedule.length ? hhmm(today ?? schedule[0]) : '—';
+    const field = get(id), marker = get(id + '-day');
+    if (field.textContent !== value) field.textContent = value;
+    const hideMarker = !schedule.length || today !== undefined;
+    if (marker.hidden !== hideMarker) marker.hidden = hideMarker;
+  }
   function displayClock() {
-    const now = clock();
-    get('clock').textContent = Number.isFinite(now) ? display(now) + ':' + pad(now % 60) : '—';
-    const later = nextTimes.find(t => t * 60 > now % 86400);
-    const target = Math.floor(now / 86400) * 86400 + (later ?? nextTimes[0] + 1440) * 60;
-    const next = nextTimes.length ? display(target) : '—';
-    if (get('next').textContent !== next) get('next').textContent = next;
+    const now = clock() % 86400;
+    const value = Number.isFinite(now) ? display(now) : '—';
+    if (get('clock').textContent !== value) get('clock').textContent = value;
+    // Keep Phone in on the current reminder while the LCD blinks.
+    displayNext('phone-in', nextReminders, now, 30);
+    displayNext('next', nextTimes, now);
   }
   function preview() {
     const now = clock(), times = sorted(unlocks.values()), alerts = sorted(reminders.values());
-    const error = validate(now, times, alerts);
+    const clockError = Number.isFinite(now) ? '' : 'Enter a time for the clock.';
+    const timeError = unlockError(times), alertError = reminderError(alerts);
+    const error = clockError || timeError || alertError;
     const warning = editing?.adding() ? '' : error;
     if (get('invalid').textContent !== warning) get('invalid').textContent = warning;
-    nextTimes = validate(now, times, []) ? [] : times;
+    nextTimes = clockError || timeError ? [] : times;
+    nextReminders = clockError || alertError ? [] : alerts;
     displayClock();
     apply.disabled = busy || !navigator.serial || !!error;
     read.disabled = busy || !navigator.serial;
@@ -293,7 +306,7 @@
         status('Loaded the Pico’s ' + loaded + '. Review and apply again.');
         return;
       }
-      const reported = result.seconds === -1 ? 'Clock unset' : display(result.seconds) + ':' + pad(result.seconds % 60);
+      const reported = result.seconds === -1 ? 'Clock unset' : display(result.seconds);
       if (write) status('Saved on ' + board + ' · ' + reported + '. ' +
         (result.reminders?.length ? `Verified ${result.reminders.length} lock reminder${result.reminders.length === 1 ? '' : 's'}.`
           : 'Press B4 to start a Period lock.'), 'success');
@@ -336,7 +349,7 @@
     reminders.show(draft?.reminders ?? defaultReminders, draft?.remindersEdited);
     panel.scrollTop = 0;
     get('board').textContent = board;
-    get('uf2').href = 'assets/arduino/Project_15_Timer_Phone_Lock_' + board + '.uf2?v=period-defaults-2';
+    get('uf2').href = 'assets/arduino/Project_15_Timer_Phone_Lock_' + board + '.uf2?v=period-clock-5';
     get('uf2').textContent = board + ' firmware (UF2)';
     status(navigator.serial ? 'Connect an unlocked Pico by USB.'
       : 'Use desktop Edge or Chrome for USB access.');
@@ -352,7 +365,7 @@
       ? draft.day * 86400 + minutes(draft.time) * 60 : localSeconds();
     const times = sorted(board === wiring ? unlocks.values() : draft?.values ?? defaultUnlocks);
     const alerts = sorted(board === wiring ? reminders.values() : draft?.reminders ?? defaultReminders);
-    if (validate(seconds, times, alerts)) return null;
+    if (!Number.isFinite(seconds) || unlockError(times) || reminderError(alerts)) return null;
     return { seconds, times, reminders: alerts };
   }
   window.picoPeriod = {setSheet, settingsFor};

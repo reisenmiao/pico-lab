@@ -9,6 +9,12 @@ const wasm = new WebAssembly.Module(read("./lock.wasm"));
 const fresh = () => createSimulator(wasm);
 const lcd = sim => Buffer.from(sim.memory.buffer, sim.rows(), 32).toString("latin1");
 const detail = sim => lcd(sim).slice(16).trimEnd();
+const checkPeriod = (sim, now, phoneIn, unlock) => {
+  const top = lcd(sim).slice(0, 16);
+  if (sim.reminding()) assert.equal(top.slice(0, 14), "Lock phone now");
+  else assert.equal(top.slice(0, 12), "Period" + (sim.recovered() ? "?" : " ") + now);
+  assert.equal(detail(sim), "In" + phoneIn + " Out" + unlock);
+};
 const advanceProgram = sim => { sim.tap(1); sim.tap(1); };
 const OPEN = 0, CONFIRM = 1, LOCKED = 2;
 const NORMAL = 0, SET_TIME = 1, PERIOD = 2;
@@ -25,6 +31,32 @@ assert.deepEqual(WebAssembly.Module.imports(wasm), []);
 
 {
   const sim = fresh();
+  const schedule = {seconds: 2 * 86400 + 8 * 3600 + 22 * 60 + 16,
+    times: [480, 600, 900, 1020], reminders: [540, 660, 960, 1140]};
+  assert(sim.applySchedule(schedule));
+  checkPeriod(sim, "08:22", "09:00", "10:00");
+  sim.button(1, 1);
+  sim.advance(500);
+  assert.equal(lcd(sim).charCodeAt(14), 7);
+  sim.advance(1500);
+  sim.button(1, 0);
+  assert.equal(lcd(sim)[14], 'T');
+  checkPeriod(sim, "08:22", "09:00", "10:00");
+  sim.advance(sim.untilReminder());
+  assert(sim.reminding());
+  checkPeriod(sim, "09:00", "09:00", "10:00");
+  sim.tap(2);
+  checkPeriod(sim, "09:00", "11:00", "10:00");
+  sim.advance(3600000);
+  checkPeriod(sim, "10:00", "11:00", "15:00");
+  assert(sim.applySchedule({...schedule, times: [7], reminders: [1439]}));
+  checkPeriod(sim, "08:22", "23:59", "00:07");
+  sim.reboot();
+  checkPeriod(sim, "08:22", "--:--", "00:07");
+}
+
+{
+  const sim = fresh();
   const times = [480, 600, 900, 1020];
   assert.deepEqual(Array.from({length: sim.slotCount()}, (_, i) => sim.slot(i)), times);
   advanceProgram(sim);
@@ -33,7 +65,7 @@ assert.deepEqual(WebAssembly.Module.imports(wasm), []);
   for (const hour of [9, 11, 16, 19, 24 + 9]) {
     sim.advance(sim.untilReminder());
     assert.equal(sim.clock(), hour * 3600);
-    assert.equal(detail(sim), "Lock phone now");
+    assert(lcd(sim).startsWith("Lock phone now"));
     sim.tap(3);
   }
   assert(sim.applySchedule({seconds: 0, times, reminders: []}));
@@ -144,13 +176,13 @@ assert.deepEqual(WebAssembly.Module.imports(wasm), []);
   assert.equal(sim.apply(0, 2, 60, 60), 0);
   assert.equal(sim.apply(604800, 1, 0), 0);
   assert.equal(sim.apply(604780, 2, 0, 480), 1); // Sunday 23:59:40
-  assert.equal(detail(sim), "Sun 23:59>00:00");
+  checkPeriod(sim, "23:59", "--:--", "00:00");
   sim.tap(4);
   sim.advance(sim.untilConfirm());
   assert.equal(sim.apply(0, 1, 15), 0, "locked settings must stay unchanged");
   sim.advance(sim.untilRelease());
   assert.equal(sim.clock(), 0);
-  assert.equal(detail(sim), "Mon 00:00>08:00");
+  checkPeriod(sim, "00:00", "--:--", "08:00");
   sim.reboot();
   assert.equal(sim.recovered(), 1);
   assert.equal(sim.clock(), 0, "Monday midnight is a valid saved time");
@@ -183,7 +215,7 @@ assert.deepEqual(WebAssembly.Module.imports(wasm), []);
   assert.equal(detail(sim), "Too close");
   sim.advance(8 * 86400000);
   assert.equal(sim.clock(), 86455);
-  assert.equal(detail(sim), "Tue 00:00>00:01");
+  checkPeriod(sim, "00:00", "--:--", "00:01");
 }
 
 {
@@ -192,7 +224,7 @@ assert.deepEqual(WebAssembly.Module.imports(wasm), []);
   assert(sim.applySchedule(schedule));
   assert.equal(sim.untilReminder(), 1000);
   sim.advance(1000);
-  assert.equal(detail(sim), "Lock phone now");
+  checkPeriod(sim, "00:00", "00:00", "08:00");
   assert.equal(sim.phase(), OPEN);
   for (let second = 0; second < 30; second++) {
     assert(sim.reminding() && sim.screen() && sim.backlight());
@@ -202,7 +234,7 @@ assert.deepEqual(WebAssembly.Module.imports(wasm), []);
   }
   assert(!sim.reminding() && sim.backlight());
   assert.equal(sim.phase(), OPEN);
-  assert.equal(detail(sim), "Mon 00:00>08:00");
+  checkPeriod(sim, "00:00", "01:00", "08:00");
   sim.advance(sim.untilReminder());
   assert(sim.reminding());
   sim.tap(2);

@@ -4,18 +4,17 @@
   const keys = [...get('keys').children], programs = [...get('programs').children];
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const canvas = get('lcd'), sessions = new Map();
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const pad = n => String(n).padStart(2, '0');
   const time = minutes => pad(Math.floor(minutes / 60) % 24) + ':' + pad(minutes % 60);
-  const clockLabel = s => s < 0 ? 'Clock unset' : days[Math.floor(s / 86400)] + ' ' + time(Math.floor(s / 60)) + ':' + pad(s % 60);
+  const clockLabel = s => s < 0 ? 'Clock unset' : 'Now ' + time(Math.floor(s / 60));
   const text = (el, value) => { if (el.textContent !== value) el.textContent = value; };
   let wiring, session, engine, timer, pressed, revision = 0;
   let previousState, activeUntil = 0;
 
   async function loadEngine() {
     const [{createSimulator}, response] = await Promise.all([
-      import('./simulator/engine.js?v=period-defaults-2'),
-      fetch('simulator/lock.wasm?v=period-defaults-2')
+      import('./simulator/engine.js?v=period-clock-5'),
+      fetch('simulator/lock.wasm?v=period-clock-5')
     ]);
     if (!response.ok) throw new Error('Simulator download failed (' + response.status + ')');
     const module = await WebAssembly.compile(await response.arrayBuffer());
@@ -64,7 +63,9 @@
     window.drawPicoLCD(canvas, cells, glyphs, cursor < 0 ? -1 : 16 + cursor, lit);
     const clock = clockLabel(seconds);
     text(get('clock'), clock);
-    const lcd = awake ? String.fromCharCode(...cells).replace(/[\x00-\x07]/g, ' ').replace(/ +/g, ' ').trim() : 'Screen asleep';
+    const lcd = awake ? String.fromCharCode(...cells).replace(/[\x00-\x07]/g, ' ')
+      .replace(/In([0-9:-]{5}) Out([0-9:]{5})/, 'Phone in $1, next unlock $2')
+      .replace(/ +/g, ' ').trim() : 'Screen asleep';
     if (canvas.getAttribute('aria-label') !== lcd) canvas.setAttribute('aria-label', lcd);
 
     const showReminder = phase === 0 && program === 2 && sim.untilReminder() > 0;
@@ -116,12 +117,9 @@
     else if (program === 1) hint = ['Weekday', 'Hour', 'Minute'][sim.field()] +
       ' selected. Change fields with B1 and adjust with B2 and B3. B4 saves and selects Period.';
     else if (seconds < 0) hint = 'Use controller settings below or press B4 to set the clock on the virtual Pico.';
-    else hint = 'Daily unlocks · ' + Array.from({length: sim.slotCount()}, (_, i) => time(sim.slot(i))).join(' · ') +
-      (sim.recovered() ? '' : '. Press B4 to lock until the next time.');
-    if (showReminder && !reminding) {
-      const next = seconds + Math.ceil(sim.untilReminder() / 1000);
-      hint = 'Next reminder at ' + time(Math.floor(next / 60)) + '. ' + hint;
-    }
+    else if (sim.recovered()) hint = 'Confirm the clock to resume your schedule.';
+    else hint = (showReminder ? '“In” is your reminder to put the phone away.' : 'Reminders are off.') +
+      ' Press B4 to lock until the “Out” time.';
     text(get('hint'), hint);
     text(get('status'), message || 'Copy the clock and daily times from Pico Controller. Only the simulator changes.');
   }

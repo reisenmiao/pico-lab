@@ -13,7 +13,8 @@
 // Hold B1 for 2 s when open to toggle Test. Watch the T fill in or fade away.
 // B2 adds. B3 subtracts when open and sleeps the LCD when locked. Tap any key to wake.
 // B4 saves the clock or starts a lock. Test only: three B4 taps release a lock.
-// Period reminders blink only while open. B1-B3 dismiss. B4 starts a normal lock.
+// Period shows now, In (phone reminder) and Out (next unlock if started now).
+// When the reminder blinks, B1-B3 dismiss it and B4 starts a Period lock.
 const int keys[] = {2, 3, 4, 5};
 const int lcdSda = 0, lcdScl = 1, servoPin = 16;
 const int unlockedUs = 750, lockedUs = 1650;
@@ -612,6 +613,16 @@ bool refreshGlyphs(bool locked, int frame) {
   return changed;
 }
 
+// Write five cells without a string terminator overwriting the next label.
+void putHHMM(char* cells, int minute) {
+  int hour = minute / 60 % 24;
+  cells[0] = '0' + hour / 10;
+  cells[1] = '0' + hour % 10;
+  cells[2] = ':';
+  cells[3] = '0' + minute % 60 / 10;
+  cells[4] = '0' + minute % 10;
+}
+
 void renderLCD(uint64_t now) {
   // Blink only during an open Period reminder. Keep sleep and key handling
   // independent of the 250 ms dark interval, and send I2C only on transitions.
@@ -631,20 +642,36 @@ void renderLCD(uint64_t now) {
   }
   const char* names[] = {"Normal", "Set time", "Period"};
   char text[2][17] = {};
-  snprintf(text[0], 17, "%-8s \x01 + - \x02", names[program]);
-  if (clockRecovered) text[0][8] = '?';
-  if (locked) text[0][13] = 7;
-  if (program == PERIOD) text[0][11] = ' ';
-  if (program == PERIOD && !locked) text[0][13] = ' ';
   int key = held ? held : now < highlightUntil ? highlight : NONE;
-  if (key && text[0][7 + 2 * key] != ' ') text[0][7 + 2 * key] = 2 + key;
+  bool schedule = program == PERIOD && phase == OPEN && clockSet && (reminderUntil || now >= noticeUntil);
+  if (schedule) {
+    // Both rows are exactly 16 cells. Leave the last digit of Out intact.
+    strcpy(text[0], reminderUntil ? "Lock phone now \x02" : "Period 00:00 \x01 \x02");
+    if (!reminderUntil) {
+      if (clockRecovered) text[0][6] = '?';
+      putHHMM(text[0] + 7, minuteOfWeek(now));
+      if (key == KEY_MENU) text[0][13] = 3;
+    }
+    if (key == KEY_START) text[0][15] = 6;
+  } else {
+    snprintf(text[0], 17, "%-8s \x01 + - \x02", names[program]);
+    if (clockRecovered) text[0][8] = '?';
+    if (locked) text[0][13] = 7;
+    if (program == PERIOD) text[0][11] = ' ';
+    if (program == PERIOD && !locked) text[0][13] = ' ';
+    if (key && text[0][7 + 2 * key] != ' ') text[0][7 + 2 * key] = 2 + key;
+  }
   int cursor = -1;
   char* detail = text[1];
   if (phase == FAULT) strcpy(detail, "Storage error");
   else if (phase == CONFIRM) {
     snprintf(detail, 17, "Locks in %u s", now >= confirmEnd ? 0U : (unsigned)((confirmEnd - now + 999) / 1000));
-  } else if (reminderUntil) {
-    strcpy(detail, "Lock phone now");
+  } else if (schedule) {
+    strcpy(detail, "In--:-- Out00:00");
+    // Keep the current reminder visible through its 30-second blink.
+    if (reminderUntil || nextReminderMs)
+      putHHMM(detail + 2, minuteOfWeek(reminderUntil ? now : nextReminderMs));
+    putHHMM(detail + 11, minuteOfWeek(nextSlot(now)));
   } else if (now < noticeUntil) {
     snprintf(detail, 17, "%.15s", notice);
   } else if (program == SET_CLOCK) {
@@ -653,12 +680,7 @@ void renderLCD(uint64_t now) {
     const int columns[] = {0, 5, 8};
     cursor = columns[field];
   } else if (program == PERIOD && !locked) {
-    if (!clockSet) strcpy(detail, "Set time first");
-    else {
-      int m = minuteOfWeek(now);
-      int target = minuteOfWeek(nextSlot(now));
-      snprintf(detail, 17, "%s %02d:%02d>%02d:%02d", days[m / 1440], m / 60 % 24, m % 60, target / 60 % 24, target % 60);
-    }
+    strcpy(detail, "Set time first");
   } else {
     unsigned s = locked ? secondsLeft(now) : minutes * 60U;
     if (program == PERIOD) {
@@ -675,7 +697,8 @@ void renderLCD(uint64_t now) {
     snprintf(detail + n, 17 - n, "%02u:%02u:%02u", s / 3600 % 24, s / 60 % 60, s % 60);
   }
   memset(detail + strlen(detail), ' ', 16 - strlen(detail));
-  detail[15] = frame ? 7 : testMode ? 'T' : ' ';
+  char& testCell = schedule ? text[0][14] : detail[15];
+  testCell = frame ? 7 : testMode ? 'T' : ' ';
 
   // Avoid clearing the display and flickering on each countdown tick.
   bool glyphs = refreshGlyphs(locked, frame);
