@@ -154,7 +154,7 @@ html:has(.lesson-view.dragging) * {cursor:default}
 #period-panel h3,#period-fields legend {font:650 1em/1.35 "Segoe UI",sans-serif;padding:0}
 #period-panel p {font-size:.92em;line-height:1.4;color:#455e58}
 .period-row,.period-preview {display:flex;justify-content:space-between;align-items:center;gap:.45em}
-#period-slots button {padding:0;width:2em;height:2em;flex-shrink:0;font:1.23em/1 "Segoe UI",sans-serif;color:#456159}
+.period-times button {padding:0;width:2em;height:2em;flex-shrink:0;font:1.23em/1 "Segoe UI",sans-serif;color:#456159}
 .period-preview {background:var(--ink);border-radius:8px;padding:.9em 1em;margin:1.1em 0;color:white}
 .period-preview div {flex:1}
 .period-preview div + div {border-left:1px solid #547174;padding-left:1.2em;color:var(--lime)}
@@ -166,13 +166,15 @@ html:has(.lesson-view.dragging) * {cursor:default}
 #period-fields .wiring-options span {padding:.52em .1em}
 #period-panel input[type=time],#period-panel select {width:100%;min-width:0;font:500 1em/1.4 "Segoe UI",sans-serif;color:var(--ink);background:white;letter-spacing:normal;text-transform:none;padding:.46em .5em;border:1px solid #b6c8c0;border-radius:7px}
 #period-panel input[type=time]:focus-visible {outline:3px solid #e59528;outline-offset:1px}
-#period-manual,#period-slots {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5em .85em;margin:.45em 0}
+#period-manual,.period-times {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.5em .85em;margin:.45em 0}
 #period-manual label {font:inherit;font-weight:600;letter-spacing:0;text-transform:none}
 #period-manual :is(input,select) {margin-top:.35em;display:block;height:2.65em}
-#period-slots div {display:flex;gap:.1em;align-items:center}
-#period-slots button,#period-defaults,#period-add {border:0;background:transparent;color:#226451}
-#period-defaults,#period-add {padding:.33em .25em;font-size:.92em;font-weight:600}
-#period-add {padding-inline:.5em;background:#edf3ee}
+.period-times div {display:flex;gap:.1em;align-items:center}
+.period-times button,#period-defaults,#period-add,#period-add-reminder {border:0;background:transparent;color:#226451}
+#period-defaults,#period-add,#period-add-reminder {padding:.33em .25em;font-size:.92em;font-weight:600}
+#period-add,#period-add-reminder {padding-inline:.5em;background:#edf3ee}
+#period-panel #period-reminder-help {margin:.3em 0 .82em}
+.period-times:empty {display:none}
 #period-panel #period-invalid,#period-panel [data-kind=error] {color:#a23022}
 #period-invalid:not(:empty) {margin-top:.4em}
 .period-usb {border-top:1px solid #d5e0da;margin-top:.85em;padding-top:.8em}
@@ -187,12 +189,12 @@ html:has(.lesson-view.dragging) * {cursor:default}
   .period-preview {padding:.75em .85em;margin:.82em 0}
   .period-preview div + div {padding-left:.75em}
   #period-panel .period-row button {padding-inline:.3em}
-  #period-slots button {width:1.55em}
-  #period-slots,#period-manual {gap:.4em}
+  .period-times button {width:1.55em}
+  .period-times,#period-manual {gap:.4em}
   #period-panel select {padding-inline:.25em}
 }
 @container (max-width:365px) {
-  #period-slots {grid-template-columns:1fr}
+  .period-times {grid-template-columns:1fr}
   #period-panel #period-manual {grid-template-columns:1fr}
 }
 @container (max-width:280px) {
@@ -336,6 +338,10 @@ html:has(.lesson-view.dragging) * {cursor:default}
 #sim-latch::before {content:"";width:.55em;height:.55em;border-radius:50%;background:var(--lime);box-shadow:0 0 6px #d5f46c55}
 #sim-latch:is([data-phase="1"],[data-phase="2"])::before {background:#ffc875;box-shadow:0 0 6px #ffc87555}
 #sim-clock {color:#dcf4e3}
+#sim-latch.is-reminder {color:var(--lime)}
+#sim-panel #sim-reminder:not(:disabled) {background:#e4efcb;border-color:#abc67d}
+#sim-panel #sim-reminder:enabled:hover {background:var(--lime)}
+#sim-panel #sim-reminder {padding-inline:.15em;font-size:.86em}
 .sim-glass {background:#101f21;margin:.86em 0 1em;border-radius:7px;box-shadow:0 1px #5a7470,inset 0 2px 4px #071412;padding:clamp(6px,1.6cqw,12px)}
 #sim-lcd {display:block;width:100%;height:auto;border-radius:2px;box-shadow:0 0 0 2px #071619}
 #sim-keys {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(5px,2.4cqw,18px);margin:0 0 4px}

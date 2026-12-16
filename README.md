@@ -23,6 +23,22 @@ by USB. In desktop Chrome or Edge, open [Pico Controller](https://reisenmiao.git
 and choose **Read Pico**. Use computer time or set a weekday and time manually.
 Choose one to eight daily unlock times and select **Apply to Pico**. The Pico
 switches to Period and waits for B4. Press B4 to lock until the next listed time.
+
+### Daily lock reminders in Period
+
+Choose **+ Add reminder** in Pico Controller to set up to eight daily
+reminders. Choose **Apply to Pico** to save them alongside the unlock
+times. The list starts empty. Remove every reminder and apply again
+to disable them.
+
+When Period is open, the LCD shows **Lock phone now** and blinks once
+per second for 30 seconds. Press B4 to start the five-second locking
+countdown, or B1, B2 or B3 to dismiss. The reminder alone leaves the
+latch open. Reminders are skipped during a countdown or an active lock,
+in other programs, and while the clock needs confirmation after a restart.
+
+### Clock recovery
+
 The clock continues across unlocks. The Pico saves it when you set the time,
 lock, extend the countdown, unlock and every five minutes while locked.
 The daily schedule is saved separately.
@@ -40,8 +56,9 @@ The simulator runs the bundled sketch in your browser with a virtual LCD,
 buttons, clock and flash storage. It never writes to the physical Pico.
 The simulator uses the supplied program, independent of changes in Code.
 
-1. In Pico Controller choose a clock and daily times. In Simulator click
-   **Use controller settings**, then press B4 and **+5 s**.
+1. In Pico Controller choose a clock, a reminder and daily unlock times.
+   In Simulator click **Use controller settings**, then **To reminder**
+   to see the alert. Press B4 and **+5 s** to lock.
 2. Click **To unlock** to advance to the scheduled release. The clock
    continues and the LCD shows the following daily time.
 3. Use **Restart** to test clock recovery from virtual flash. **Clear

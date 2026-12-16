@@ -25,6 +25,26 @@ assert.deepEqual(WebAssembly.Module.imports(wasm), []);
 
 {
   const sim = fresh();
+  sim.apply(0, 1, 360);
+  sim.tap(4);
+  sim.advance(sim.untilConfirm());
+  sim.syncClock(2 * 86400000 + 6 * 3600000 - 1250);
+  assert.equal(sim.phase(), LOCKED);
+  assert.equal(sim.untilRelease(), 1250);
+  sim.advance(1250);
+  assert.equal(sim.phase(), OPEN);
+  advanceProgram(sim);
+  sim.tap(4);
+  sim.advance(sim.untilConfirm() + 5000);
+  const remaining = sim.untilRelease();
+  sim.syncClock(12345000);
+  assert.equal(sim.clock(), 12345);
+  assert.equal(sim.program(), NORMAL);
+  assert.equal(sim.untilRelease(), remaining);
+}
+
+{
+  const sim = fresh();
   assert.equal(sim.clock(), -1);
   assert.equal(sim.cursor(), 9);
   assert.match(lcd(sim), /^Normal/);
@@ -144,4 +164,73 @@ assert.deepEqual(WebAssembly.Module.imports(wasm), []);
   assert.equal(detail(sim), "Tue 00:00>00:01");
 }
 
-console.log("Chapter 15 simulator passed controls, LCD, clock, rollover and recovery checks.");
+{
+  const sim = fresh();
+  const schedule = {seconds: 604799, times: [480, 600], reminders: [0, 60]};
+  assert(sim.applySchedule(schedule));
+  assert.equal(sim.untilReminder(), 1000);
+  sim.advance(1000);
+  assert.equal(detail(sim), "Lock phone now");
+  assert.equal(sim.phase(), OPEN);
+  for (let second = 0; second < 30; second++) {
+    assert(sim.reminding() && sim.screen() && sim.backlight());
+    sim.advance(750);
+    assert(!sim.backlight() && sim.screen(), "the blink is independent of sleep");
+    sim.advance(250);
+  }
+  assert(!sim.reminding() && sim.backlight());
+  assert.equal(sim.phase(), OPEN);
+  assert.equal(detail(sim), "Mon 00:00>08:00");
+  sim.advance(sim.untilReminder());
+  assert(sim.reminding());
+  sim.tap(2);
+  assert(!sim.reminding() && sim.backlight());
+  sim.advance(10000);
+  assert(!sim.reminding(), "do not retrigger in the same minute");
+  sim.reboot();
+  assert(sim.recovered() && !sim.untilReminder());
+  sim.tap(4);
+  sim.tap(4);
+  assert(sim.untilReminder(), "stored reminders return with a confirmed clock");
+  sim.advance(sim.untilReminder() + 800);
+  assert(!sim.backlight());
+  sim.tap(4);
+  assert.equal(sim.phase(), CONFIRM);
+  assert(sim.backlight() && !sim.reminding());
+  sim.tap(3);
+  assert.equal(sim.phase(), OPEN);
+  assert(!sim.reminding());
+  assert(sim.applySchedule({...schedule, reminders: []}));
+  assert.equal(sim.untilReminder(), 0);
+  sim.advance(1000);
+  assert(!sim.reminding());
+}
+{
+  const sim = fresh();
+  const schedule = {seconds: 52, times: [2, 4], reminders: [1, 3]};
+  assert(sim.applySchedule(schedule));
+  sim.tap(4);
+  sim.advance(sim.untilConfirm());
+  sim.tap(3);
+  sim.advance(4000);
+  assert.equal(sim.phase(), LOCKED);
+  assert(!sim.reminding() && !sim.screen() && !sim.backlight());
+  sim.advance(sim.untilRelease());
+  assert(!sim.reminding() && sim.screen());
+  sim.advance(sim.untilReminder());
+  assert(sim.reminding());
+  sim.tap(1);
+  assert(!sim.reminding());
+  assert(sim.applySchedule(schedule));
+  advanceProgram(sim);
+  sim.advance(10000);
+  assert.equal(sim.program(), NORMAL);
+  assert(!sim.reminding());
+  assert(!sim.applySchedule({...schedule, reminders: [4, 4]}));
+  assert(sim.applySchedule({...schedule, seconds: 60}));
+  assert(sim.reminding(), "manual clock set exactly on the reminder");
+  sim.tap(3);
+  assert(!sim.reminding());
+}
+
+console.log("Chapter 15 simulator passed controls, LCD, clock, reminders, rollover and recovery checks.");

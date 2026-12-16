@@ -13,6 +13,7 @@
 // Hold B1 for 2 s when open to toggle Test. Watch the T fill in or fade away.
 // B2 adds. B3 subtracts when open and sleeps the LCD when locked. Tap any key to wake.
 // B4 saves the clock or starts a lock. Test only: three B4 taps release a lock.
+// Period reminders blink only while open. B1-B3 dismiss. B4 starts a normal lock.
 const int keys[] = {2, 3, 4, 5};
 const int lcdSda = 0, lcdScl = 1, servoPin = 16;
 const int unlockedUs = 750, lockedUs = 1650;
@@ -76,6 +77,11 @@ const char* days[] = {"Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"};
 const int maxSlots = 8;
 uint16_t slots[maxSlots] = {480, 600, 900, 1020};
 int slotCount = 4;
+uint16_t reminders[maxSlots] = {};
+int reminderCount = 0;
+const uint32_t reminderDuration = 30000;
+uint64_t nextReminderMs = 0, reminderUntil = 0;
+bool lcdLit = true;
 bool clockSet = false, clockRecovered = false, clockEdited = false;
 uint64_t clockEpoch;
 int baseMinute, baseSecond, editDay, editHour, editMinute;
@@ -85,13 +91,27 @@ uint64_t clockMs(uint64_t now) {
 int minuteOfWeek(uint64_t now) {
   return clockMs(now) / 60000 % (7 * 1440);
 }
-uint64_t nextSlot(uint64_t now) {
+uint64_t nextDaily(uint64_t now, const uint16_t* times, int count) {
   uint64_t sinceMidnight = clockMs(now) % 86400000ULL;
-  for (int i = 0; i < slotCount; ++i) {
-    uint64_t target = slots[i] * 60000ULL;
+  for (int i = 0; i < count; ++i) {
+    uint64_t target = times[i] * 60000ULL;
     if (target > sinceMidnight) return now + target - sinceMidnight;
   }
-  return now + 86400000ULL - sinceMidnight + slots[0] * 60000ULL;
+  return now + 86400000ULL - sinceMidnight + times[0] * 60000ULL;
+}
+uint64_t nextSlot(uint64_t now) {
+  return nextDaily(now, slots, slotCount);
+}
+void armReminders(uint64_t now, bool settingClock) {
+  reminderUntil = nextReminderMs = 0;
+  if (!clockSet || clockRecovered || program != PERIOD || !reminderCount) return;
+  nextReminderMs = nextDaily(now, reminders, reminderCount);
+  // A manually set clock can start on the exact reminder boundary.
+  if (settingClock && clockMs(now) % 60000 == 0) {
+    for (int i = 0; i < reminderCount; ++i) {
+      if (reminders[i] == minuteOfWeek(now) % 1440) reminderUntil = now + reminderDuration;
+    }
+  }
 }
 void loadClockFields(uint64_t now) {
   int m = clockSet ? minuteOfWeek(now) : 0;
@@ -101,6 +121,7 @@ void loadClockFields(uint64_t now) {
 }
 void enterProgram(int next, uint64_t now) {
   program = (Program)next;
+  armReminders(now, false);
   field = 0;
   pendingTap = false;
   noticeUntil = 0;
@@ -189,42 +210,61 @@ bool validSlots(const uint16_t* values, int count) {
   }
   return true;
 }
+// Each block stores the count and up to eight minutes, followed by their
+// bitwise inverses. A legacy unlock-only file has just the first block.
+const int slotWords = maxSlots + 1;
 bool readSlots(const char* path, uint16_t* values) {
   File f = LittleFS.open(path, "r");
-  uint16_t data[2 * (maxSlots + 1)];
-  if (!f || f.size() != sizeof(data) || f.read((uint8_t*)data, sizeof(data)) != sizeof(data)) return false;
-  for (int i = 0; i <= maxSlots; ++i) {
-    if (data[i + maxSlots + 1] != (uint16_t)~data[i]) return false;
+  uint16_t data[4 * slotWords] = {};
+  if (!f || (f.size() != sizeof(data) && f.size() != sizeof(data) / 2)) return false;
+  size_t size = f.size();
+  if (f.read((uint8_t*)data, size) != size) return false;
+  for (int offset = 0; offset < 4 * slotWords; offset += 2 * slotWords) {
+    uint16_t* block = data + offset;
+    if (offset == 0 || size == sizeof(data)) {
+      for (int i = 0; i < slotWords; ++i)
+        if (block[slotWords + i] != (uint16_t)~block[i]) return false;
+      if ((!offset || block[0]) && !validSlots(block + 1, block[0])) return false;
+    }
+    memcpy(values + offset / 2, block, slotWords * sizeof(uint16_t));
   }
-  if (!validSlots(data + 1, data[0])) return false;
-  memcpy(values, data, sizeof(data) / 2);
   return true;
+}
+void loadSlots(const uint16_t* values) {
+  slotCount = values[0];
+  memcpy(slots, values + 1, sizeof(slots));
+  reminderCount = values[slotWords];
+  memcpy(reminders, values + slotWords + 1, sizeof(reminders));
+  slotsStored = true;
 }
 bool restoreSlots() {
   if (!LittleFS.exists(slotPath)) return true;
-  uint16_t values[maxSlots + 1];
+  uint16_t values[2 * slotWords];
   if (!readSlots(slotPath, values)) return false;
-  slotCount = values[0];
-  memcpy(slots, values + 1, sizeof(slots));
-  slotsStored = true;
+  loadSlots(values);
   return true;
 }
-bool storeSlots(const uint16_t* values, int count) {
-  if (slotsStored && count == slotCount && !memcmp(slots, values, count * sizeof(*values))) return true;
+bool storeSlots(const uint16_t* values, int count, const uint16_t* alerts, int n) {
+  if (slotsStored && count == slotCount && n == reminderCount &&
+      !memcmp(slots, values, count * sizeof(*values)) &&
+      !memcmp(reminders, alerts, n * sizeof(*alerts))) return true;
   const char* temp = "/phone-slots.tmp";
-  uint16_t data[2 * (maxSlots + 1)] = {};
+  uint16_t data[4 * slotWords] = {};
   data[0] = count;
   memcpy(data + 1, values, count * sizeof(*values));
-  for (int i = 0; i <= maxSlots; ++i) data[i + maxSlots + 1] = (uint16_t)~data[i];
+  data[2 * slotWords] = n;
+  memcpy(data + 2 * slotWords + 1, alerts, n * sizeof(*alerts));
+  for (int offset = 0; offset < 4 * slotWords; offset += 2 * slotWords)
+    for (int i = 0; i < slotWords; ++i) data[offset + slotWords + i] = (uint16_t)~data[offset + i];
   File f = LittleFS.open(temp, "w");
-  if (!f || f.write((const uint8_t*)data, sizeof(data)) != sizeof(data)) return false;
+  size_t size = n ? sizeof(data) : sizeof(data) / 2;
+  if (!f || f.write((const uint8_t*)data, size) != size) return false;
   f.close();
-  uint16_t check[maxSlots + 1];
-  if (!readSlots(temp, check) || memcmp(check, data, sizeof(check))) return false;
+  uint16_t check[2 * slotWords];
+  if (!readSlots(temp, check) || memcmp(check, data, slotWords * sizeof(uint16_t))
+      || memcmp(check + slotWords, data + 2 * slotWords, slotWords * sizeof(uint16_t))) return false;
   if (!LittleFS.rename(temp, slotPath)) return false;
-  slotCount = count;
-  memcpy(slots, data + 1, sizeof(slots));
-  slotsStored = true;
+  loadSlots(check);
   return true;
 }
 
@@ -232,17 +272,22 @@ void showNotice(const char* message, uint64_t now) {
   notice = message;
   noticeUntil = now + 2000;
 }
-void setScreen(bool on) {
-  if (on == screenOn) return;
-  screenOn = on;
-  if (on) { lcd.display(); lcd.backlight(); }
-  else { lcd.noDisplay(); lcd.noBacklight(); }
-}
 void resetGestures() {
+  reminderUntil = 0;
   held = highlight = NONE;
   startPresses = 0;
   pendingTap = false;
   noticeUntil = 0;
+}
+void pollReminders(uint64_t now) {
+  if (now >= reminderUntil) reminderUntil = 0;
+  if (!nextReminderMs || now < nextReminderMs) return;
+  uint64_t end = nextReminderMs + reminderDuration;
+  // Consume the event even when locked. Never replay a missed alert on release.
+  nextReminderMs = nextDaily(now, reminders, reminderCount);
+  if (phase != OPEN || program != PERIOD || now >= end || held) return;
+  resetGestures();
+  reminderUntil = end;
 }
 void beginLock(uint64_t now) {
   phase = LOCKED;
@@ -259,10 +304,11 @@ void releaseLock() {
   latch.writeMicroseconds(unlockedUs);
   field = 0;  // A new timer always starts with minute adjustments.
   resetGestures();
-  setScreen(true);
+  screenOn = true;
   usbData(true);
 }
 void requestLock(uint64_t now) {
+  reminderUntil = 0;
   if (program == SET_CLOCK) {
     // Reviewing the clock without edits must not rewind to a frozen minute.
     if (!clockSet || clockEdited) {
@@ -273,6 +319,7 @@ void requestLock(uint64_t now) {
     }
     clockRecovered = false;
     enterProgram(PERIOD, now);
+    armReminders(now, clockEpoch == now);
     if (!saveSeconds(0)) showNotice("Clock not saved", now);
     return;
   }
@@ -343,6 +390,7 @@ int readButton(uint64_t now) {
     }
     if (phase == CONFIRM) return CANCEL;
     if (!fresh || (raw & (raw - 1))) return CANCEL;
+    if (reminderUntil && raw != (1 << (KEY_START - 1))) return CANCEL;
     if (!screenOn) return WAKE;
     for (int i = 0; i < 4; ++i) if (raw == (1 << i)) held = i + 1;
     pressedAt = changed;
@@ -367,7 +415,7 @@ void processButton(int key, uint64_t now) {
   if (key == CANCEL || key == WAKE) {
     if (phase == CONFIRM) phase = OPEN;
     resetGestures();
-    if (key == WAKE) setScreen(true);
+    if (key == WAKE) screenOn = true;
     return;
   }
   if (phase == OPEN) {
@@ -392,7 +440,7 @@ void processButton(int key, uint64_t now) {
   if (phase != LOCKED) return;
   if (key == KEY_MINUS) {
     resetGestures();
-    setScreen(false);
+    screenOn = false;
   } else if (key == KEY_START && testMode) {
     if (now - lastStart > 500) startPresses = 0;
     lastStart = now;
@@ -406,6 +454,8 @@ void processButton(int key, uint64_t now) {
 // USB CDC, 115200 baud. The Arduino core starts Serial before setup.
 // PL15 GET returns the clock (seconds since Monday or -1) and daily minutes.
 // PL15 SET 28830 480 600 900 1020 sets Monday 08:00:30 and four daily times.
+// PL15 REM reads the daily reminders. Append " / 450 810" to SET to replace
+// them, " /" to clear them, or leave out the slash to keep the current list.
 const char* wiringName = "Original";
 int decimalField(const char*& p, int limit) {
   if (*p < '0' || *p > '9') return -1;
@@ -419,23 +469,31 @@ int decimalField(const char*& p, int limit) {
 const char* applySettings(const char* line, uint64_t now) {
   if (phase == FAULT) return "STORAGE";
   if (phase != OPEN) return "BUSY";
-  if (!strcmp(line, "PL15 GET")) return nullptr;
+  if (!strcmp(line, "PL15 GET") || !strcmp(line, "PL15 REM")) return nullptr;
   if (strncmp(line, "PL15 SET ", 9)) return "INVALID";
   const char* p = line + 9;
   int seconds = decimalField(p, 604799);
   if (seconds < 0) return "INVALID";
-  uint16_t values[maxSlots];
-  int count = 0;
+  uint16_t values[maxSlots], alerts[maxSlots];
+  int count = 0, n = 0;
+  bool replaceAlerts = false;
   while (*p) {
-    if (*p++ != ' ' || count >= maxSlots) return "INVALID";
+    if (*p++ != ' ') return "INVALID";
+    if (*p == '/' && !replaceAlerts) {
+      ++p;
+      replaceAlerts = true;
+      continue;
+    }
     int value = decimalField(p, 1439);
-    if (value < 0) return "INVALID";
-    values[count++] = value;
+    int& length = replaceAlerts ? n : count;
+    if (value < 0 || length >= maxSlots) return "INVALID";
+    (replaceAlerts ? alerts : values)[length++] = value;
   }
-  if (!validSlots(values, count)) return "INVALID";
+  if (!validSlots(values, count) || (n && !validSlots(alerts, n))) return "INVALID";
   if (held) return "BUSY";
   for (int pin : keys) if (digitalRead(pin) == LOW) return "BUSY";
-  if (!storeSlots(values, count)) return "STORAGE";
+  if (!storeSlots(values, count, replaceAlerts ? alerts : reminders,
+                  replaceAlerts ? n : reminderCount)) return "STORAGE";
   baseMinute = seconds / 60;
   baseSecond = seconds % 60;
   clockEpoch = now;
@@ -443,15 +501,20 @@ const char* applySettings(const char* line, uint64_t now) {
   clockRecovered = false;
   resetGestures();
   enterProgram(PERIOD, now);
+  armReminders(now, true);
   if (!saveSeconds(0)) return "STORAGE";
   return nullptr;
 }
-void sendSettings(const char* error) {
+void sendSettings(const char* error, bool readReminders) {
   // At most 64 bytes including LF, even for eight four-digit slots.
   char reply[65];
   int n;
   if (error) n = snprintf(reply, sizeof(reply), "PL15 ERR %s", error);
-  else {
+  else if (readReminders) {
+    n = snprintf(reply, sizeof(reply), "PL15 REM");
+    for (int i = 0; i < reminderCount; ++i)
+      n += snprintf(reply + n, sizeof(reply) - n, " %d", (int)reminders[i]);
+  } else {
     int seconds = clockSet ? (int)(clockMs(nowMs()) / 1000 % 604800) : -1;
     n = snprintf(reply, sizeof(reply), "PL15 OK %s %d", wiringName, seconds);
     for (int i = 0; i < slotCount; ++i)
@@ -461,7 +524,7 @@ void sendSettings(const char* error) {
   Serial.write((const uint8_t*)reply, n);
 }
 void serviceSerial(uint64_t now) {
-  static char line[64];
+  static char line[104];  // Eight releases and eight reminders can span two USB packets.
   static int used = 0;
   static bool invalid = false;
   static uint64_t lastByte;
@@ -485,7 +548,7 @@ void serviceSerial(uint64_t now) {
   if ((used || invalid) && now - lastByte > 1500) {
     used = 0;
     invalid = false;
-    sendSettings("TIMEOUT");
+    sendSettings("TIMEOUT", false);
     return;
   }
   for (int i = 0; i < 64; ++i) {
@@ -495,7 +558,7 @@ void serviceSerial(uint64_t now) {
     if (c == '\n') {
       if (used && line[used - 1] == '\r') --used;
       line[used] = 0;
-      sendSettings(invalid ? "INVALID" : applySettings(line, now));
+      sendSettings(invalid ? "INVALID" : applySettings(line, now), !strcmp(line, "PL15 REM"));
       used = 0;
       invalid = false;
       return;
@@ -550,7 +613,16 @@ bool refreshGlyphs(bool locked, int frame) {
 }
 
 void renderLCD(uint64_t now) {
-  if (!screenOn) return;
+  // Blink only during an open Period reminder. Keep sleep and key handling
+  // independent of the 250 ms dark interval, and send I2C only on transitions.
+  bool darkPulse = now < reminderUntil && (now + reminderDuration - reminderUntil) % 1000 >= 750;
+  bool lit = screenOn && !darkPulse;
+  if (lit != lcdLit) {
+    lcdLit = lit;
+    if (lit) { lcd.display(); lcd.backlight(); }
+    else { lcd.noDisplay(); lcd.noBacklight(); }
+  }
+  if (!lit) return;
   bool locked = phase == LOCKED;
   int frame = 0;
   if (phase == OPEN && held == KEY_MENU && now - pressedAt >= 250) {
@@ -571,6 +643,8 @@ void renderLCD(uint64_t now) {
   if (phase == FAULT) strcpy(detail, "Storage error");
   else if (phase == CONFIRM) {
     snprintf(detail, 17, "Locks in %u s", now >= confirmEnd ? 0U : (unsigned)((confirmEnd - now + 999) / 1000));
+  } else if (reminderUntil) {
+    strcpy(detail, "Lock phone now");
   } else if (now < noticeUntil) {
     snprintf(detail, 17, "%.15s", notice);
   } else if (program == SET_CLOCK) {
@@ -652,6 +726,7 @@ void setup() {
 
 void loop() {
   uint64_t now = nowMs();
+  pollReminders(now);
   if (phase == LOCKED) {
     watchdog_update();
     if (now >= deadlineMs) { releaseLock(); renderLCD(nowMs()); return; }

@@ -2,6 +2,7 @@
 (() => {
   const get = name => document.getElementById('sim-' + name);
   const keys = [...get('keys').children], programs = [...get('programs').children];
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const canvas = get('lcd'), sessions = new Map();
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const pad = n => String(n).padStart(2, '0');
@@ -13,8 +14,8 @@
 
   async function loadEngine() {
     const [{createSimulator}, response] = await Promise.all([
-      import('./simulator/engine.js?v=clock-sim-1'),
-      fetch('simulator/lock.wasm?v=clock-sim-1')
+      import('./simulator/engine.js?v=period-reminders-1'),
+      fetch('simulator/lock.wasm?v=period-reminders-1')
     ]);
     if (!response.ok) throw new Error('Simulator download failed (' + response.status + ')');
     const module = await WebAssembly.compile(await response.arrayBuffer());
@@ -36,25 +37,31 @@
     const cells = new Uint8Array(memory, sim.rows(), 32);
     const glyphs = new Uint8Array(memory, sim.glyphs(), 64);
     const cursor = sim.cursor();
-    window.drawPicoLCD(canvas, cells, glyphs, cursor < 0 ? -1 : 16 + cursor, !!sim.screen());
+    const reminding = !!sim.reminding();
+    const lit = !!sim.backlight() || (reminding && reduceMotion.matches);
+    window.drawPicoLCD(canvas, cells, glyphs, cursor < 0 ? -1 : 16 + cursor, lit);
     const clock = clockLabel(sim.clock());
     text(get('clock'), clock);
     const lcd = sim.screen() ? String.fromCharCode(...cells).replace(/[\x00-\x07]/g, ' ').replace(/ +/g, ' ').trim() : 'Screen asleep';
     if (canvas.getAttribute('aria-label') !== lcd) canvas.setAttribute('aria-label', lcd);
 
     const phase = sim.phase(), program = sim.program(), awake = sim.screen(), test = !!sim.test();
-    const state = [phase, program, awake, test, sim.recovered(), sim.field(), message, !!pressed].join('|');
+    const showReminder = phase === 0 && program === 2 && sim.untilReminder() > 0;
+    const state = [phase, program, awake, test, reminding, showReminder, sim.recovered(), sim.field(), message, !!pressed].join('|');
     if (state === previousState) return;
     previousState = state;
     const locked = phase === 2, open = phase === 0;
     const latch = get('latch');
     latch.dataset.phase = phase;
-    text(latch, ['Unlocked · 0°', 'Locking…', 'Locked · 90°', 'Storage error'][phase]);
+    latch.classList.toggle('is-reminder', reminding);
+    text(latch, reminding ? 'Lock phone now' : ['Unlocked · 0°', 'Locking…', 'Locked · 90°', 'Storage error'][phase]);
     get('minus').setAttribute('d', locked ? 'M15 3a9 9 0 1 0 6 13A9 9 0 0 1 15 3Z' : 'M4 12h16');
     get('lock').setAttribute('d', locked ? 'M7 10V7a5 5 0 0 1 10 0v3' : 'M7 10V7a5 5 0 0 1 10 0');
     const labels = ['Select', 'Increase', locked ? 'Sleep' : 'Decrease',
       locked ? (test ? 'Tap ×3' : 'Locked') : program === 1 ? 'Save' : 'Start'];
-    if (program === 2) {
+    if (reminding) {
+      labels.fill('Dismiss', 0, 3);
+    } else if (program === 2) {
       labels[1] = '—';
       if (!locked) labels[2] = '—';
       if (locked) labels[0] = '—';
@@ -65,16 +72,21 @@
       key.setAttribute('aria-label', 'B' + (i + 1) + ' ' + (label === '—' ? 'Inactive' : label));
     });
     programs.forEach((btn, i) => {
-      btn.disabled = !open || !!pressed;
+      btn.disabled = !open || !!pressed || reminding;
       btn.setAttribute('aria-pressed', String(i === program));
     });
     get('test').setAttribute('aria-pressed', String(test));
-    get('test').disabled = get('import').disabled = !open || !!pressed;
+    get('test').disabled = !open || !!pressed || reminding;
+    get('import').disabled = !open || !!pressed;
     get('five').disabled = get('minute').disabled = !!pressed;
+    get('reminder').hidden = !showReminder;
+    get('reminder').disabled = !!pressed || reminding;
+    get('unlock').hidden = showReminder;
     get('unlock').disabled = !!pressed || !(phase === 1 || locked);
     get('recovery').hidden = !sim.recovered();
     let hint;
-    if (!awake) hint = 'Tap any button to wake the display. The first tap only wakes it.';
+    if (reminding) hint = 'Press B4 to lock until the next unlock time. Press B1, B2 or B3 to dismiss the reminder.';
+    else if (!awake) hint = 'Tap any button to wake the display. The first tap only wakes it.';
     else if (phase === 1) hint = 'Tap any button to cancel, or advance 5 seconds to lock.';
     else if (locked) hint = (program === 0 ? 'B1 selects the unit. B2 adds time. ' : '') +
       'B3 puts the LCD to sleep.' + (test ? ' Tap B4 three times to unlock early.' : '');
@@ -85,6 +97,10 @@
     else if (sim.clock() < 0) hint = 'Use controller settings below or press B4 to set the clock on the virtual Pico.';
     else hint = 'Daily unlocks · ' + Array.from({length: sim.slotCount()}, (_, i) => time(sim.slot(i))).join(' · ') +
       (sim.recovered() ? '' : '. Press B4 to lock until the next time.');
+    if (showReminder && !reminding) {
+      const next = sim.clock() + Math.ceil(sim.untilReminder() / 1000);
+      hint = 'Next reminder at ' + time(Math.floor(next / 60)) + '. ' + hint;
+    }
     text(get('hint'), hint);
     text(get('status'), message || 'Copy the clock and daily times from Pico Controller. Only the simulator changes.');
   }
@@ -163,14 +179,21 @@
   get('test').onclick = () => act(sim => sim.tap(1, 2050));
   get('five').onclick = () => act(sim => sim.advance(5000));
   get('minute').onclick = () => act(sim => sim.advance(60000));
+  get('reminder').onclick = () => act(sim => {
+    if (sim.phase() !== 0 || sim.program() !== 2 || sim.reminding()) return;
+    sim.advance(sim.untilReminder());
+    get('panel').scrollTop = 0;
+  });
   get('unlock').onclick = () => act(sim => sim.advance(sim.untilRelease()));
   get('import').onclick = () => act(sim => {
     const settings = window.picoPeriod.settingsFor(wiring);
-    if (!settings || !sim.apply(settings.seconds, settings.times.length, ...settings.times)) {
+    if (!settings || !sim.applySchedule(settings)) {
       session.message = 'Check Pico Controller for an empty clock, missing times or duplicate unlock times.';
       return;
     }
-    session.message = 'Clock and schedule copied to the simulator. Press B4 to try Period.';
+    session.message = settings.reminders.length
+      ? 'Schedule copied. Choose To reminder to preview the next alert.'
+      : 'Clock and schedule copied to the simulator. Press B4 to try Period.';
   });
   get('restart').onclick = () => act(sim => {
     sim.reboot();

@@ -16,6 +16,7 @@ int digitalRead(int pin) { return (pressedPins & (1u << pin)) ? LOW : 1; }
 struct LiquidCrystal_I2C {
   uint8_t cells[32], glyphs[8][8];
   int position;
+  bool light = false;
   constexpr LiquidCrystal_I2C(int, int, int) : cells{}, glyphs{}, position(0) {}
   void init() { memset(cells, ' ', sizeof(cells)); }
   void createChar(int slot, const uint8_t* rows) { memcpy(glyphs[slot], rows, 8); }
@@ -23,8 +24,8 @@ struct LiquidCrystal_I2C {
   void write(uint8_t cell) { cells[position++] = cell; }
   void cursor() {}
   void noCursor() {}
-  void backlight() {}
-  void noBacklight() {}
+  void backlight() { light = true; }
+  void noBacklight() { light = false; }
   void display() {}
   void noDisplay() {}
 };
@@ -39,7 +40,7 @@ struct Servo {
 // fresh module instance. Simulated flash is never shared with a physical Pico.
 struct Entry {
   char path[32];
-  uint8_t bytes[64];
+  uint8_t bytes[80];  // Two 36-byte schedule blocks.
   size_t size;
 };
 struct File {
