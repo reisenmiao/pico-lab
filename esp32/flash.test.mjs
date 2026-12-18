@@ -57,8 +57,14 @@ class FakePort {
   written = [];
   control = [];
   stubRegions = [];
+  rtcWrites = [];
 
-  getInfo() { return { usbVendorId: 0x1a86, usbProductId: 0x7523 }; }
+  constructor(native = false) { this.native = native; }
+
+  getInfo() {
+    return this.native ? { usbVendorId: 0x303a, usbProductId: 0x1001 }
+      : { usbVendorId: 0x1a86, usbProductId: 0x7523 };
+  }
 
   async open({ baudRate }) {
     assert.ok(!this.readable && !this.writable, 'port was still open');
@@ -113,6 +119,7 @@ class FakePort {
         const address = data.readUInt32LE(8);
         const registers = {
           0x40001000: this.classic ? 0x00f01d83 : 9,
+          0x600080b4: 0x1234,
           0x60007054: ((this.psram ?? 1) & 3) << 3 | (1 << 7),
           0x60007058: (this.psram & 4) << 17,
           0x60002058: this.flashId ?? 0x1840ef
@@ -121,6 +128,7 @@ class FakePort {
         return this.reply(op, registers[address] ?? 0);
       }
       case 0x05: // RAM stub text and data
+        assert.equal(data.readUInt32LE(16), 0x1800);
         this.stubRegions.push(data.readUInt32LE(20));
         break;
       case 0x06: // Start RAM stub.
@@ -129,15 +137,24 @@ class FakePort {
         this.reply(op);
         this.controller.enqueue(frame(Buffer.from('OHAI')));
         return;
-      case 0x07: case 0x09: case 0x0f:
-        break; // RAM upload, SPI register configuration and baud change
+      case 0x09: {
+        const address = data.readUInt32LE(8);
+        if (address >= 0x60008000) {
+          this.rtcWrites.push([address, data.readUInt32LE(12), data.readUInt32LE(16)]);
+        }
+        break;
+      }
+      case 0x07: case 0x0f:
+        break; // RAM upload and UART baud change
       case 0x10: // Begin a compressed flash region.
+        assert.equal(data.readUInt32LE(16), 0x4000);
         this.size = data.readUInt32LE(8);
         this.address = data.readUInt32LE(20);
         this.blocks = [];
         break;
       case 0x11: {
         const block = data.subarray(24);
+        assert.ok(block.length <= 0x4000);
         assert.equal(data.readUInt32LE(12), this.blocks.length);
         assert.equal(data.readUInt32LE(8), block.length);
         assert.equal(data.readUInt32LE(4), block.reduce((a, b) => a ^ b, 0xef));
@@ -165,7 +182,7 @@ class FakePort {
   async checkReleased() {
     assert.equal(this.closed, this.opened.length);
     assert.ok(!this.calls.includes(0xd0), 'never send erase-all');
-    await this.open({ baudRate: 460800 });
+    await this.open({ baudRate: this.native ? 115200 : 460800 });
     await this.close();
   }
 }
@@ -180,10 +197,10 @@ test('Check verifies all four S3 assets with no serial device', async t => {
   assert.match(status.at(-1)[1], /SHA-256/);
 });
 
-for (const manual of [false, true]) {
-  test(`S3 writes and verifies all regions with ${manual ? 'manual' : 'automatic'} reset`, async t => {
+for (const [native, manual] of [[false, false], [false, true], [true, false], [true, true]]) {
+  test(`S3 ${native ? 'USB Serial/JTAG' : 'TTL'} writes and verifies all regions with ${manual ? 'manual' : 'automatic'} reset`, async t => {
     localFiles(t);
-    const port = new FakePort();
+    const port = new FakePort(native);
     port.manual = manual;
     const status = [];
     await flash(port, (pct, msg) => status.push([pct, msg]));
@@ -197,10 +214,24 @@ for (const manual of [false, true]) {
       assert.ok(data.equals(port.written[i][1]));
       if (i === 0 || i === 3) assert.equal(data.readUInt16LE(12), 9, 'correct image chip ID');
     }
+    assert.equal(port.calls.includes(0x0f), !native, 'change baud only on UART');
+    if (native) {
+      assert.deepEqual(port.rtcWrites, [
+        [0x600080b0, 0x50d83aa1, 0xffffffff], [0x60008098, 0, 0xffffffff], [0x600080b0, 0, 0xffffffff],
+        [0x600080b8, 0x8f1d312a, 0xffffffff], [0x600080b4, 0x80001234, 0xffffffff], [0x600080b8, 0, 0xffffffff],
+        [0x6000812c, 0, 1]
+      ]);
+    } else assert.deepEqual(port.rtcWrites, []);
     if (manual) {
       assert.ok(status.some(([, s]) => s.includes('Hold BOOT')));
     } else {
-      assert.deepEqual(port.opened, [115200, 460800]);
+      assert.deepEqual(port.opened, native ? [115200] : [115200, 460800]);
+      if (native) {
+        // Verify the USB Serial/JTAG reset sequence including usbser.sys DTR repeats.
+        const signals = port.control.slice(0, -5).map(s =>
+          'requestToSend' in s ? 'R' + Number(s.requestToSend) : 'D' + Number(s.dataTerminalReady));
+        assert.equal(signals.join(' '), 'R0 D0 D0 D1 R0 D1 R1 D1 D0 R1 D0 R0 D0 D0');
+      }
       assert.deepEqual(port.control.slice(-5), [
         { dataTerminalReady: false }, { requestToSend: true }, { dataTerminalReady: false },
         { requestToSend: false }, { dataTerminalReady: false }
@@ -209,6 +240,81 @@ for (const manual of [false, true]) {
     await port.checkReleased();
   });
 }
+
+test('native USB reset can reopen the same selected port only after it returns', async t => {
+  localFiles(t);
+  const port = new FakePort(true);
+  port.setSignals = async () => {
+    delete port.setSignals;
+    port.connected = false;
+    setTimeout(() => { port.connected = true; }, 25);
+    throw new DOMException('USB reset', 'NetworkError');
+  };
+  const status = [];
+  await flash(port, (_, message) => status.push(message));
+  assert.ok(status.some(message => message.includes('port to return')));
+  assert.deepEqual(port.opened, [115200, 115200]);
+  assert.ok(port.calls.indexOf(0x14) >= 0 && port.calls.indexOf(0x14) < port.calls.indexOf(0x05));
+  assert.equal(port.calls.filter(op => op === 0x13).length, 4);
+  await port.checkReleased();
+});
+
+for (const swapped of [false, true]) {
+  test(`native USB stops when reset reveals ${swapped ? 'different USB IDs' : 'an unexpected chip'}`, async t => {
+    localFiles(t);
+    const port = new FakePort(true);
+    port.setSignals = async () => {
+      if (swapped) port.native = false;
+      else port.chipId = 5;
+      throw new DOMException('USB reset', 'NetworkError');
+    };
+    await assert.rejects(flash(port), swapped ? /disconnected/ : /ESP32-C3/);
+    assert.deepEqual(port.opened, swapped ? [115200] : [115200, 115200]);
+    assert.ok(port.calls.every(op => op === 0x08 || op === 0x14));
+    await port.checkReleased();
+  });
+}
+
+test('native USB loss during the transfer stops without reopening or retrying flash writes', async t => {
+  localFiles(t);
+  const port = new FakePort(true);
+  port.send = function(bytes) {
+    if (bytes[2] === 0x11) {
+      this.connected = false;
+      this.fail = 0x11;
+    }
+    return FakePort.prototype.send.call(this, bytes);
+  };
+  const status = [];
+  await assert.rejects(flash(port, pct => status.push(pct)), /disconnected/);
+  assert.deepEqual(port.opened, [115200]);
+  assert.equal(port.calls.filter(op => op === 0x11).length, 1);
+  assert.equal(port.written.length, 0);
+  assert.ok(!status.includes(100));
+  await port.checkReleased();
+});
+
+test('USB re-enumeration after all four MD5 checks preserves verified upload status', async t => {
+  localFiles(t);
+  const port = new FakePort(true);
+  port.setSignals = async function(signals) {
+    if (this.written.length === 4) {
+      this.connected = false;
+      throw new DOMException('USB reset', 'NetworkError');
+    }
+    await FakePort.prototype.setSignals.call(this, signals);
+  };
+  port.close = async function() {
+    await FakePort.prototype.close.call(this);
+    throw new DOMException('USB detached', 'InvalidStateError');
+  };
+  const status = [];
+  await flash(port, pct => status.push(pct));
+  assert.equal(port.calls.filter(op => op === 0x13).length, 4);
+  assert.deepEqual(port.opened, [115200]);
+  assert.equal(port.closed, 1);
+  assert.equal(status.at(-1), 100);
+});
 
 for (const file of files) {
   test(`Check and Upload both reject corrupt ${file} before opening the port`, async t => {
@@ -282,20 +388,25 @@ test('a local build with a mismatched readback MD5 stops after writing the app',
   await port.checkReleased();
 });
 
-test('reject stale board choices, Pico and S3 native USB before opening the port', async () => {
+test('reject stale board choices, Pico and other Espressif USB interfaces before opening the port', async () => {
   const port = new FakePort();
   await assert.rejects(flash(port, undefined, 'ai-thinker'), /only the ESP32-S3/);
   await assert.rejects(flash(port, undefined, 'unknown'), /only the ESP32-S3/);
   port.getInfo = () => ({ usbVendorId: 0x2e8a });
   await assert.rejects(flash(port), /Pico/);
-  port.getInfo = () => ({ usbVendorId: 0x303a, usbProductId: 0x1001 });
-  await assert.rejects(flash(port), /TTL/);
+  for (const usbProductId of [undefined, 9, 0x1002]) {
+    port.getInfo = () => ({ usbVendorId: 0x303a, usbProductId });
+    await assert.rejects(flash(port), /Serial\/JTAG/);
+  }
   assert.equal(port.opened.length, 0);
 });
 
 for (const [fault, expected] of [
   [{ classic: true }, /Detected ESP32\./],
   [{ chipId: 5 }, /Detected ESP32-C3/],
+  [{ native: true, chipId: 5 }, /Detected ESP32-C3/],
+  [{ native: true, flags: 4 }, /secure download/],
+  [{ native: true, psram: 0 }, /8 MB/],
   [{ shortInfo: true }, /chip ID/],
   [{ flashCryptCnt: 1 }, /encryption/],
   [{ flags: 1 }, /secure boot/],
@@ -308,7 +419,7 @@ for (const [fault, expected] of [
     localFiles(t);
     const port = Object.assign(new FakePort(), fault);
     await assert.rejects(flash(port), expected);
-    assert.ok(!port.calls.includes(0x05) && !port.calls.includes(0x10));
+    assert.ok(!port.calls.includes(0x05) && !port.calls.includes(0x09) && !port.calls.includes(0x10));
     await port.checkReleased();
   });
 }
@@ -317,6 +428,7 @@ for (const [fault, expected] of [
   [{ flashId: 0x1740ef }, /16 MB/],
   [{ flashId: 0x1940ef }, /16 MB/],
   [{ flashId: 0xffffff }, /16 MB/],
+  [{ native: true, flashId: 0x1740ef }, /16 MB/],
   [{ badMD5: true }, /verification failed/],
   [{ fail: 0x11 }, /interrupted write/]
 ]) {

@@ -3,7 +3,11 @@
 Chapter 18 supports only the **ESP32-S3-CAM N16R8** with an OV2640 camera
 and ESP32-S3-EYE camera wiring. Check the module marking and pinout before
 uploading. The bootloader cannot identify the camera wiring. Connect the
-USB-C socket marked **TTL** (CH340, UART0) and leave OTG unplugged.
+**left OTG socket below RST** with a single USB-C data cable, with the
+lens facing you and both ports at the bottom. Leave the right TTL port empty.
+The S3 uses [USB Serial/JTAG](https://docs.espressif.com/projects/esp-idf/en/v4.4.7/esp32s3/api-guides/usb-serial-jtag-console.html)
+in device mode for flashing and the camera protocol. The same cable powers
+the board. Mouse and keyboard reports go directly to the iPhone over BLE.
 
 ## Check and upload
 
@@ -11,7 +15,7 @@ USB-C socket marked **TTL** (CH340, UART0) and leave OTG unplugged.
 bundled files in `firmware/s3/` without accessing a serial port.
 `flash(port, progress)` checks the same files before opening the selected,
 closed Web Serial port. It releases the port after the transfer so the
-controller can reconnect at 460800 baud. Both functions report progress
+controller can reconnect on that port. Both functions report progress
 through an optional `(percent, detail)` callback.
 
 For an edited sketch, pass the local compiler's response to
@@ -38,6 +42,12 @@ not request a whole-chip erase. If automatic reset fails, hold BOOT (IO0),
 tap RST, then release BOOT while the uploader waits. Press RST with BOOT
 released if the camera does not start after verification.
 
+Select Espressif USB JTAG/serial (`303a:1001`) for native upload and control.
+If the port disappears after verification, reconnect with **Connect ESP32**.
+As a recovery option you can upload through the right TTL bridge, then move
+the same cable to OTG and reconnect. The controller still supports older
+TTL firmware at 460800 baud. Both paths verify all four flash regions.
+
 ## Bluetooth mouse and keyboard
 
 The board advertises one Bluetooth device named **Pico Lab Mouse**. Pair
@@ -55,7 +65,9 @@ The report references carry the IDs outside the payloads.
 
 ## Serial commands
 
-Use UART0 at 460800 baud. Send one ASCII command per line, ending with
+Open the OTG port with Web Serial. The host sets 115200 as nominal line
+coding. Hardware CDC transfers USB packets independently of that value.
+Send one ASCII command per line, ending with
 LF or CRLF. Read the complete reply before sending another command.
 
 | Command | Reply or action |
@@ -69,9 +81,12 @@ LF or CRLF. Read the complete reply before sending another command.
 | `KEY modifier usage` | One key press and release, including any modifiers |
 
 Each image reply starts with `JPEG n` followed by LF and exactly `n` binary
-bytes. There is no trailing newline. The board discards the queued frame
-before capture and the first frame after a resolution change. It sends
-one image per request.
+bytes. There is no trailing newline. Two PSRAM frame buffers let the camera
+capture while the S3 transfers the previous JPEG. For continuous previews
+the board takes the latest frame. On a resolution change or a still request
+it drains two frames and checks the JPEG dimensions before sending the
+image. The controller requests one frame at a time, giving input commands
+priority. Live video shows the measured frame rate.
 
 For `KEY`, use unsigned decimal numbers with single spaces and no leading
 zeros. The modifier is 0 for none, 2 for left Shift, 8 for left GUI
@@ -91,13 +106,14 @@ Avoid automatically resending a key after an error.
 Use Espressif's [Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/tree/2.0.17).
 Place the [source sketch](../assets/arduino/esp32/Project_18_S3_Camera_Mouse.ino)
 in a directory named `Project_18_S3_Camera_Mouse`. Its SHA-256 digest is
-`e2e51c92ba4c8554ce20726a565aadc22a1841b53dfd62ffb846567b83f93290`.
+`59321997be1925c37a44f0624887c518a463209f39c2fa1bc5fdfd30601e023a`.
 Select ESP32S3 Dev Module, 16 MB flash, QIO at 80 MHz, OPI PSRAM and the
 16 MB partition scheme with a 3 MB application and 9.9 MB FATFS.
-Disable USB CDC On Boot to keep serial communication on the TTL port.
+Select Hardware CDC and JTAG, enable USB CDC On Boot and use the
+UART0 / Hardware CDC upload mode.
 
 ```sh
-arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,CDCOnBoot=default,UploadMode=default,DebugLevel=none --build-path out-s3 Project_18_S3_Camera_Mouse
+arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,UploadMode=default,DebugLevel=none --build-path out-s3 Project_18_S3_Camera_Mouse
 ```
 
 ### Update the bundled images
@@ -105,8 +121,8 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM
 The bundled build used a staging sketch named `sketch.ino` and GCC's
 `-ffile-prefix-map` for C and C++ to omit local build paths. Timestamps
 and build paths can change the binary digest between builds.
-The bundled `camera-mouse.bin` contains 966,912 bytes with SHA-256
-`c5fd6438c3e41b45c01ee9c212bfdb20f4321123243757c29c49f846c7a64c7a`.
+The bundled `camera-mouse.bin` contains 965,328 bytes with SHA-256
+`ab9d3f2c205cfd7569d8d5e59b4d0800cc35127c271a14c073db6d889018fa58`.
 
 Copy the following files into `firmware/s3/`.
 

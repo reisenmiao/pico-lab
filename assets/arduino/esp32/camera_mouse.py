@@ -24,9 +24,10 @@ TEAL, INK, SOFT = "#006c60", "#142f32", "#e7f0ec"
 
 # The only commands that can reach the board are defined here.
 class Camera:
-    def __init__(self, port):
+    def __init__(self, port, native=False):
         import serial
-        self.link = serial.Serial(port, 460800, timeout=1, write_timeout=2)
+        # Native USB ignores line coding. Keep the older TTL firmware usable.
+        self.link = serial.Serial(port, 115200 if native else 460800, timeout=1, write_timeout=2)
         try:
             # Opening the USB programmer can reset the board.
             for _ in range(7):
@@ -285,7 +286,9 @@ class Desk:
 
     def refresh(self):
         from serial.tools.list_ports import comports
-        ports = [p.device for p in comports()]
+        devices = list(comports())
+        self.native_ports = {p.device for p in devices if (p.vid, p.pid) == (0x303A, 0x1001)}
+        ports = [p.device for p in devices]
         self.port["values"] = ports
         if self.port.get() not in ports:
             self.port.set(ports[0] if len(ports) == 1 else "")
@@ -366,14 +369,14 @@ class Desk:
             return
         port = self.port.get()
         if not port:
-            self.say("Select the USB programmer port from the list.")
+            self.say("Select the USB JTAG/serial port for the left OTG socket.")
             return
 
         def connected(board):
             self.board = board
             self.connection.config(text=port + "   ·   ESP32-CAM connected")
             self.say("Pair Pico Lab Mouse in AssistiveTouch. Then choose Capture.")
-        self.task("Waiting for the camera board…", lambda: Camera(port), connected)
+        self.task("Waiting for the camera board…", lambda: Camera(port, port in self.native_ports), connected)
 
     def capture(self, action=None, message=None, allow_click=False):
         self.can_click = False

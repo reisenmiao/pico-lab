@@ -1,7 +1,7 @@
 // node --test pico-course/esp32/serial.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CameraSerial } from './serial.js';
+import { CameraSerial, isNativePort } from './serial.js';
 
 const ready = 'CAM18 1 READY\n';
 const wait = 'CAM18 1 WAIT\n';
@@ -31,6 +31,30 @@ function setup(t, respond) {
   t.after(() => board.close());
   return { board, port, commands, log };
 }
+
+test('native S3 OTG carries preview, mouse and keyboard on the same connection', async t => {
+  const {board, port, commands} = setup(t, (command, send) => {
+    if (command === 'HELLO\n') return send(ready);
+    if (command === 'KBD\n') return send('KBD READY\n');
+    if (command === 'FRAME\n') return send('JPEG 100\n', new Uint8Array([255,216]), new Uint8Array(96), new Uint8Array([255,217]));
+    send('OK\n');
+  });
+  port.getInfo = () => ({usbVendorId: 0x303a, usbProductId: 0x1001});
+  assert.equal(isNativePort(port.getInfo()), true);
+  assert.equal(isNativePort({usbVendorId: 0x303a, usbProductId: 0x0002}), false);
+  let toggled = false;
+  port.setSignals = () => { toggled = true; };
+  assert.equal(await board.open(), 'READY');
+  assert.equal(port.options.baudRate, 115200);
+  assert.equal(toggled, false);
+  assert.equal((await board.preview()).size, 100);
+  await board.move(2, 1);
+  assert.equal(await board.keyboardStatus(), 'READY');
+  await board.key(0, 4);
+  await board.click();
+  assert.equal((await board.preview()).size, 100);
+  assert.deepEqual(commands.map(s => s.trim()), ['HELLO','FRAME','HELLO','MOVE 2 1','KBD','KEY 0 4','HELLO','CLICK','FRAME']);
+});
 
 function quickTimeouts(t) {
   const schedule = globalThis.setTimeout;

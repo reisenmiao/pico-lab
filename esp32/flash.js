@@ -1,4 +1,9 @@
-import { ESPLoader, Transport } from './vendor/esptool-js-0.7.1.js';
+import { ESPLoader, Transport, ESPRESSIF_VID } from './vendor/esptool-js-0.7.1.js';
+import { isNativePort } from './serial.js?v=s3-otg-1';
+
+function usbDisconnected() {
+  return new Error('USB Serial/JTAG disconnected. Wait for the port to return, then reconnect and retry Upload.');
+}
 
 // ESP32-S3-CAM N16R8 boots at 0x0000. Write each image separately to
 // leave the NVS partition between them alone.
@@ -21,8 +26,8 @@ const startupImages = [
 ];
 const bundledApp = {
   file: 's3/camera-mouse.bin', address: 0x10000,
-  sha256: 'c5fd6438c3e41b45c01ee9c212bfdb20f4321123243757c29c49f846c7a64c7a',
-  md5: '49f64fb3d0ddf32fe3ffbbdd58621a17'
+  sha256: 'ab9d3f2c205cfd7569d8d5e59b4d0800cc35127c271a14c073db6d889018fa58',
+  md5: '5f89251b33fd083b475d6c23d7e113f0'
 };
 const appPartitionSize = 3 * 1024 * 1024;
 
@@ -87,22 +92,40 @@ export async function verifyFirmware(progress = () => {}, app) {
 }
 
 class CameraTransport extends Transport {
+  constructor(port) {
+    super(port);
+    this.native = isNativePort(port.getInfo());
+  }
+
+  get detached() {
+    return this.device.connected === false || (this.opened && (!this.device.readable || !this.device.writable));
+  }
+
   // Both streams can become null on a USB error while the port still
   // needs closing. Keep track of opens, including the baud-rate change.
   async connect(...args) {
+    if (this.native && (this.detached || !isNativePort(this.device.getInfo()))) throw usbDisconnected();
     await super.connect(...args);
     this.opened = true;
   }
 
   async disconnect() {
     if (!this.opened) return;
-    await super.disconnect();
-    this.opened = false;
+    try {
+      await super.disconnect();
+    } catch (error) {
+      // USB reset can remove the port before close() completes. Do not
+      // mask a transfer error or discard a completed readback verification.
+      if (!this.native || !this.detached || !['NetworkError', 'InvalidStateError'].includes(error.name)) throw error;
+    } finally {
+      this.opened = false;
+    }
   }
 
   // In esptool-js 0.7.1 a rejected write otherwise leaves the writer locked
   // and disconnect() waits indefinitely. Preserve the stock SLIP encoding.
   async write(data) {
+    if (this.native && this.detached) throw usbDisconnected();
     const writer = this.device.writable?.getWriter();
     if (!writer) throw new Error('ESP32-S3 disconnected.');
     try {
@@ -114,17 +137,30 @@ class CameraTransport extends Transport {
 }
 
 async function identify(loader, progress) {
+  const { transport } = loader;
   progress(4, 'Connecting to the ESP32-S3 bootloader…');
   try {
-    await loader.detectChip('default_reset', 3);
+    await loader.detectChip(transport.native ? 'usb_reset' : 'default_reset', 3);
   } catch (error) {
-    const resetFailed = loader.transport.opened && ['NotSupportedError', 'NetworkError'].includes(error.name);
-    if (error.message !== 'Failed to connect with the device' && !resetFailed) throw error;
-    await loader.transport.disconnect();
-    progress(5, 'Hold BOOT (IO0), tap RST, then release BOOT.');
+    const resetFailed = transport.opened && ['NotSupportedError', 'NetworkError'].includes(error.name);
+    const dropped = transport.native && (transport.detached || (resetFailed && error.name === 'NetworkError'));
+    if (error.message !== 'Failed to connect with the device' && !resetFailed && !dropped) throw error;
+    await transport.disconnect();
+    if (dropped) {
+      // Reopen only the selected object and repeat identification from
+      // scratch. Never guess which of several USB devices came back.
+      progress(5, 'Waiting for the selected USB Serial/JTAG port to return…');
+      for (let attempt = 0; attempt < 12; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 250));
+        if (transport.device.connected !== false) break;
+      }
+    } else {
+      progress(5, 'Hold BOOT (IO0), tap RST, then release BOOT.');
+    }
     try {
-      await loader.detectChip('no_reset', 18);
+      await loader.detectChip('no_reset', dropped ? 3 : 18);
     } catch (error) {
+      if (transport.native && (transport.detached || error.name === 'NetworkError')) throw usbDisconnected();
       if (error.message !== 'Failed to connect with the device') throw error;
       throw new Error('No bootloader reply. Hold BOOT (IO0), tap RST, release BOOT and try Upload again.');
     }
@@ -156,8 +192,27 @@ async function identify(loader, progress) {
   loader.chip = Object.assign(Object.create(chip), { getChipRevision: undefined });
 }
 
+// USB Serial/JTAG reset can leave both S3 watchdogs running. Match the
+// temporary RTC settings in Espressif's ESP32S3ROM.disable_watchdogs().
+// https://github.com/espressif/esptool/blob/master/esptool/targets/esp32s3.py
+async function prepareNative(loader) {
+  if (loader.syncStubDetected) return;
+  const rtc = 0x60008000;
+  async function configure(protect, key, register, value) {
+    await loader.writeReg(rtc + protect, key);
+    try {
+      await loader.writeReg(rtc + register, value);
+    } finally {
+      await loader.writeReg(rtc + protect, 0);
+    }
+  }
+  await configure(0xb0, 0x50d83aa1, 0x98, 0); // RTC watchdog
+  const swd = await loader.readReg(rtc + 0xb4);
+  await configure(0xb8, 0x8f1d312a, 0xb4, swd | 0x80000000); // Super watchdog auto-feed
+}
+
 /** Upload the sketch using a selected, closed Web Serial port.
- * The caller can reopen the same port for CAM18 when this resolves.
+ * The application uses native USB. A reset can re-enumerate that port.
  * @param {SerialPort} port
  * @param {(percent: number, detail: string) => void} [progress]
  * @param {'s3'} [board] Reject stale clients targeting a different board.
@@ -166,24 +221,28 @@ async function identify(loader, progress) {
 export async function flash(port, progress = () => {}, board = 's3', app) {
   if (board !== 's3') throw new Error('Chapter 18 supports only the ESP32-S3-CAM N16R8.');
   if (port.readable || port.writable) throw new Error('Close the serial connection before uploading.');
-  const { usbVendorId } = port.getInfo();
-  if (usbVendorId === 0x2e8a) throw new Error('Pico selected. Use the TTL port on the ESP32-S3-CAM.');
-  if (usbVendorId === 0x303a) {
-    throw new Error('Use the ESP32-S3-CAM USB-C port marked TTL (CH340). Disconnect the OTG cable.');
+  const info = port.getInfo();
+  if (info.usbVendorId === 0x2e8a) throw new Error('Pico selected. Select the ESP32-S3-CAM instead.');
+  if (info.usbVendorId === ESPRESSIF_VID && !isNativePort(info)) {
+    throw new Error('Select ESP32-S3 USB Serial/JTAG (303a:1001) or use the TTL port to upload.');
   }
+  const transport = new CameraTransport(port);
   const images = await loadFirmware(progress, app);
   const total = images.reduce((sum, { data }) => sum + data.length, 0);
-  const transport = new CameraTransport(port);
   const loader = new ESPLoader({
-    transport, baudrate: 460800, serialOptions: { bufferSize: 65536 },
+    transport, baudrate: transport.native ? 115200 : 460800, serialOptions: { bufferSize: 65536 },
     terminal: { clean() {}, write() {}, writeLine() {} }
   });
   let reset = false;
   try {
     await identify(loader, progress);
     progress(7, 'Preparing the ESP32-S3 and checking flash capacity…');
+    if (transport.native) await prepareNative(loader);
+    // Serial/JTAG supports the normal stub and 16 KiB compressed blocks.
+    // Only UART benefits from a baud change and the associated port reopen.
     await loader.runStub();
-    await loader.changeBaud();
+    if (!loader.IS_STUB) throw new Error('Could not start the ESP32-S3 flash loader. Upload stopped.');
+    if (!transport.native) await loader.changeBaud();
     const size = await loader.detectFlashSize();
     if (size !== '16MB') {
       throw new Error('Could not confirm 16 MB of flash. Check the ESP32-S3-CAM N16R8 marking and USB power.');
@@ -209,6 +268,8 @@ export async function flash(port, progress = () => {}, board = 's3', app) {
     }
     progress(99, 'Restarting the ESP32-S3-CAM…');
     try {
+      // Clear only FORCE_DOWNLOAD_BOOT so the S3 starts the new sketch.
+      if (transport.native) await loader.writeReg(0x6000812c, 0, 1);
       // The 0.7.1 hard-reset strategy releases RTS after 100 ms. Assert it
       // first, with DTR deasserted so GPIO0 is high for normal boot.
       await transport.setDTR(false);

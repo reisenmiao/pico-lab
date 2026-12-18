@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="548" height="688" viewBox="0 0 548 688" role="img" aria-labelledby="title desc">
-  <title id="title">ESP32-S3-CAM · choose the right USB-C port</title>
-  <desc id="desc">Photograph of the front of the diymore ESP32-S3-CAM. With the lens facing you, connect the right port marked TTL below BOOT to a computer with a USB data cable. Leave OTG below RST empty.</desc>
+  <title id="title">ESP32-S3-CAM · one cable for upload and live video</title>
+  <desc id="desc">Photograph of the front of the diymore ESP32-S3-CAM. With the lens facing you, connect the left port marked OTG below RST to a computer with a USB data cable. Leave TTL below BOOT empty.</desc>
   <defs>
     <clipPath id="board"><rect x="152" y="12" width="244" height="540" rx="8"/></clipPath>
     <style>
@@ -21,18 +21,18 @@
   <text class="minor" x="21" y="133">Camera</text>
   <text class="key" x="24" y="408">RST</text>
   <text class="key" x="524" y="408" text-anchor="end">BOOT</text>
-  <rect x="193" y="473" width="76" height="69" rx="8" fill="none" stroke="#859a9a" stroke-dasharray="6 4" stroke-width="3"/>
-  <rect x="278" y="472" width="82" height="71" rx="8" fill="none" stroke="#153834" stroke-width="10"/>
-  <rect x="278" y="472" width="82" height="71" rx="8" fill="none" stroke="#d5f46c" stroke-width="6"/>
-  <path d="M231 544v17l-28 25" stroke="#859a9a" stroke-width="3" fill="none"/>
-  <path d="M319 550v40" stroke="#007368" stroke-width="7"/>
-  <path d="M306 566l13-18 13 18Z" fill="#007368"/>
-  <rect x="6" y="579" width="260" height="100" rx="10" fill="#edf3f0"/>
-  <rect x="280" y="579" width="262" height="100" rx="10" fill="#132f32"/>
-  <text x="25" y="605" class="kicker">LEFT  /  OTG</text>
-  <text x="25" y="637" class="key">Leave empty</text>
-  <text x="25" y="662" class="minor">Native USB</text>
-  <text x="299" y="605" class="kicker use">RIGHT  /  TTL</text>
-  <text x="299" y="637" class="key use">Connect to PC</text>
-  <text x="299" y="662" style="fill:#fff;font-size:17px">USB-C data cable</text>
+  <rect x="280" y="473" width="78" height="69" rx="8" fill="none" stroke="#859a9a" stroke-dasharray="6 4" stroke-width="3"/>
+  <rect x="190" y="472" width="82" height="71" rx="8" fill="none" stroke="#153834" stroke-width="10"/>
+  <rect x="190" y="472" width="82" height="71" rx="8" fill="none" stroke="#d5f46c" stroke-width="6"/>
+  <path d="M319 544v17l28 25" stroke="#859a9a" stroke-width="3" fill="none"/>
+  <path d="M231 550v40" stroke="#007368" stroke-width="7"/>
+  <path d="M218 566l13-18 13 18Z" fill="#007368"/>
+  <rect x="6" y="579" width="260" height="100" rx="10" fill="#132f32"/>
+  <rect x="280" y="579" width="262" height="100" rx="10" fill="#edf3f0"/>
+  <text x="25" y="605" class="kicker use">LEFT  /  OTG</text>
+  <text x="25" y="637" class="key use">Connect to PC</text>
+  <text x="25" y="662" style="fill:#fff;font-size:17px">USB-C data cable</text>
+  <text x="299" y="605" class="kicker">RIGHT  /  TTL</text>
+  <text x="299" y="637" class="key">Leave empty</text>
+  <text x="299" y="662" class="minor">Recovery upload only</text>
 </svg>

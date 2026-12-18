@@ -1,8 +1,8 @@
-import { BAUD_RATE, CameraSerial } from './serial.js?v=s3-keys-1';
-import { Aim } from './aim.js?v=s3-keys-1';
-import { cameraCode } from './code-sheet.js?v=s3-keys-1';
-import { keyboardPanel } from './keyboard-panel.js?v=s3-keys-1';
-import { focusAid } from './focus.js?v=s3-keys-1';
+import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-otg-1';
+import { Aim } from './aim.js?v=s3-otg-1';
+import { cameraCode } from './code-sheet.js?v=s3-otg-1';
+import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
+import { focusAid } from './focus.js?v=s3-otg-1';
 
 const el = id => document.getElementById('esp-' + id);
 const connect = el('connect'), upload = el('upload'), dialog = el('dialog');
@@ -11,7 +11,8 @@ const arrows = Array.from(el('pad').querySelectorAll('button'));
 const aim = new Aim(el('image'), update);
 const supported = Boolean(window.isSecureContext && navigator.serial?.requestPort);
 const offline = () => !supported ? 'Open this chapter in desktop Chrome or Edge over HTTPS or localhost for USB access.'
-  : 'Connect the right USB-C port marked TTL to your computer. Leave OTG empty.';
+  : 'Connect one USB-C data cable to the left OTG port below RST. Leave the right TTL port empty.';
+const reconnectOTG = 'Upload verified. Keep the cable in OTG. Release BOOT, press RST and choose Connect ESP32 again.';
 const pair = 'Pair Pico Lab Mouse in iPhone AssistiveTouch. Keep Dwell Control off.';
 const ready = 'Choose Mouse or Keyboard below the preview.';
 let port, board, state, task, generation = 0, flashing = false;
@@ -36,17 +37,18 @@ function update() {
   const busy = Boolean(task);
   const mouse = state === 'READY';
   const photo = Boolean(aim.full);
-  codeSheet.update(!!port, busy);
+  const native = isNativePort(port?.getInfo());
+  codeSheet.update(!!port, busy, native);
   keyboard.update(busy);
   focus.update(busy);
-  el('usb').textContent = state ? 'USB ready' : port ? 'USB selected' : 'USB offline';
+  el('usb').textContent = state ? (native ? 'OTG ready' : 'USB ready') : port ? (native ? 'OTG selected' : 'USB selected') : 'USB offline';
   el('ble').textContent = mouse ? 'iPhone paired' : keyboard.ready ? 'Keyboard paired' : state ? 'Pair iPhone' : 'iPhone offline';
   el('usb').classList.toggle('online', !!state);
   el('ble').classList.toggle('online', mouse || keyboard.ready);
   connect.textContent = port ? 'Disconnect' : 'Connect ESP32';
   connect.disabled = busy || !supported;
   connect.title = !supported ? offline() : port ? 'Release the USB port'
-    : 'Select the TTL serial port below BOOT';
+    : 'Select Espressif USB JTAG/serial on the left OTG port below RST';
   upload.disabled = busy || !port;
   el('check').disabled = busy || !board;
   el('capture').disabled = busy || !state;
@@ -127,7 +129,7 @@ async function run(work, quiet = false) {
     update();
   }
   try {
-    // Queue a user action behind a background poll or frame on the same UART.
+    // Queue a user action behind a background poll or frame on the same port.
     if (!quiet && statusPoll) await statusPoll;
     else if (frameRequest) await frameRequest;
     if (mine !== generation) return;
@@ -158,21 +160,21 @@ async function handshake(check, afterUpload = false) {
     board = null;
     // A bootloader or a different sketch can send bytes at the wrong baud
     // and break the camera probe. Keep that closed port available to flash.
+    if (afterUpload) return disconnect(reconnectOTG);
     if (error.reconnect && port.connected !== false) {
-      message(afterUpload ? 'Upload verified. Press RST, disconnect and reconnect to check the camera.'
-        : 'No camera response. Check the selected board and choose Upload to install Chapter 18.');
+      message('No camera response. Check the selected board and choose Upload to install Chapter 18.');
       return;
     }
-    throw new Error((afterUpload ? 'Upload finished. ' : '') +
-      'Cannot open the programmer. Close other serial apps and reconnect the ESP32.');
+    throw new Error('Cannot open the programmer. Close other serial apps and reconnect the ESP32.');
   }
   check();
   state = result;
   if (!state) {
-    message(afterUpload ? 'Firmware written. Release BOOT, press RST and check the connection with ↻.'
-      : 'USB selected. Choose Upload to install the Chapter 18 firmware, or press RST and check with ↻.');
+    if (afterUpload) return disconnect(reconnectOTG);
+    message('USB selected. Choose Upload to install the Chapter 18 firmware, or press RST and check with ↻.');
   } else {
-    message((afterUpload ? 'Upload complete. ' : '') + (state === 'READY' ? ready : pair));
+    const tip = isNativePort(port.getInfo()) ? '' : 'TTL preview. Upload the update and move this cable to OTG for faster video. ';
+    message((afterUpload ? 'Upload complete. ' : tip) + (state === 'READY' ? ready : pair));
     await keyboard.poll(check);
   }
 }
@@ -188,19 +190,20 @@ connect.onclick = () => {
 function choosePort() {
   openSheet();
   return run(async check => {
-    message('Select the serial port for the right TTL socket.');
+    message('Select Espressif USB JTAG/serial for the left OTG port.');
     let selected;
     try {
       selected = await navigator.serial.requestPort();
     } catch (error) {
       if (error.name !== 'NotFoundError') throw error;
-      message('No port selected. Choose Connect ESP32 to try again.');
+      message('No OTG port? Hold BOOT, tap RST, release BOOT and choose Connect ESP32 again.');
       return;
     }
     check();
-    const id = selected.getInfo().usbVendorId;
+    const info = selected.getInfo();
+    const id = info.usbVendorId;
     if (id === 0x2e8a) throw new Error('You chose a Pico. Select the ESP32 USB programmer instead.');
-    if (id === 0x303a) throw new Error('Native USB selected. Move the cable to the right TTL port below BOOT and reconnect.');
+    if (id === 0x303a && !isNativePort(info)) throw new Error('Select Espressif USB JTAG/serial. Hold BOOT, tap RST and release BOOT to enter download mode.');
     port = selected;
     update();
     message('Checking the camera firmware…');
@@ -237,11 +240,13 @@ function uploadProgram(app) {
   openSheet();
   run(async check => {
     const info = port.getInfo();
+    const native = isNativePort(info);
     const firmware = app ? 'the sketch compiled locally from the Code sheet' : 'the bundled Chapter 18 firmware. Editor changes are excluded';
     const usb = [info.usbVendorId, info.usbProductId].map(n => n?.toString(16).padStart(4,'0')).join(' / ');
     if (!await ask('Upload to ESP32-S3-CAM?',
       'Confirm the selected programmer' + (info.usbVendorId ? ' (' + usb + ')' : '') +
-      ' is connected to the right TTL port of your ESP32-S3-CAM N16R8. Upload replaces its program with ' + firmware + '. Keep USB connected.',
+      ' is connected to the ' + (native ? 'left OTG' : 'right TTL') + ' port of your ESP32-S3-CAM N16R8. Upload replaces its program with ' + firmware +
+      '. Keep USB connected until verification finishes.' + (native ? '' : ' Then move the same cable to OTG for video and controls.'),
       'Upload firmware')) return;
     check();
     flashing = true;
@@ -256,24 +261,32 @@ function uploadProgram(app) {
     state = null;
     keyboard.update(true);
     aim.reset();
+    let verified = false;
     try {
-      const {flash} = await import('./flash.js?v=s3-keys-1');
+      const {flash} = await import('./flash.js?v=s3-otg-1');
       check();
       await board?.close();
       check();
+      board = null;
       await flash(port, (percent, detail) => {
         progress.value = percent;
         el('detail').textContent = detail;
       }, 's3', app);
       check();
+      verified = true;
+      if (!native) {
+        await disconnect('Upload verified. Move this same cable to the left OTG port below RST and choose Connect ESP32 again.');
+        return;
+      }
       el('detail').textContent = 'Checking the camera firmware after reset…';
       await new Promise(resolve => setTimeout(resolve, 600));
       check();
-      await handshake(check, true);
+      if (port.connected === false) await disconnect(reconnectOTG);
+      else await handshake(check, true);
     } catch (error) {
       check();
       await disconnect();
-      message(error.message + ' Reconnect to retry. Check the USB & iPhone setup below.', true);
+      message(verified ? reconnectOTG : error.message + ' Reconnect to retry. Check the USB & iPhone setup below.', !verified);
     } finally {
       flashing = false;
       window.removeEventListener('beforeunload', preventLeave);
@@ -305,6 +318,7 @@ function stopLive() {
 function startLive() {
   if (!state || task || live) return;
   const session = ++streamId;
+  const native = isNativePort(port.getInfo());
   live = true;
   freshFrame = false;
   aim.note = '';
@@ -317,14 +331,14 @@ function startLive() {
   function schedule(delay) {
     if (session === streamId) frameTimer = setTimeout(next, delay);
   }
-  // A text transfer owns the UART. It can request a frame between keystrokes
+  // A text transfer owns the port. It can request a frame between keystrokes
   // without starting another timer or allowing overlapping serial readers.
   typingFrame = () => next(true);
   async function next(betweenKeys = false) {
     if (session !== streamId) return;
     if (el('pane').hidden || document.hidden || !state) { stopLive(); return; }
     if ((task && !betweenKeys) || frameRequest || statusPoll) {
-      if (!betweenKeys) schedule(60);
+      if (!betweenKeys) schedule(native ? 12 : 60);
       return;
     }
     const source = board;
@@ -350,11 +364,10 @@ function startLive() {
         const info = el('stream-info');
         badge.textContent = 'Live · ' + fps.toFixed(1) + ' fps · ' + size;
         const mean = bytes / count;
-        // UART 8N1 uses ten bits per payload byte including start and stop.
-        info.textContent = size + ' · ' + (mean / 1024).toFixed(1) + ' KiB/frame · ' +
-          Math.round(requestMs / count) + ' ms per request · ' + (bytes / requestMs).toFixed(1) +
-          ' kB/s. At ' + BAUD_RATE + ' baud the image alone needs at least ' +
-          Math.ceil(mean * 10000 / BAUD_RATE) + ' ms.' +
+        info.textContent = (native ? 'Native USB (OTG) · ' : 'TTL · ') + size + ' · ' + (mean / 1024).toFixed(1) + ' KiB/frame · ' +
+          Math.round(requestMs / count) + ' ms per request · ' + (bytes / Math.max(1, requestMs)).toFixed(1) +
+          ' kB/s.' + (native ? '' : ' At ' + BAUD_RATE + ' baud the image alone needs at least ' +
+          Math.ceil(mean * 10000 / BAUD_RATE) + ' ms.') +
           (image.width === 1024 ? ' Upload the current firmware once for smaller 320×240 frames.' : '');
         badge.title = info.textContent;
         info.hidden = false;
@@ -375,7 +388,7 @@ function startLive() {
       }
     } finally {
       frameRequest = undefined;
-      if (!betweenKeys) schedule(12);
+      if (!betweenKeys) schedule(native ? 0 : 12);
     }
   }
   next();
@@ -508,7 +521,9 @@ el('find').onclick = () => run(async (check,signal) => {
 });
 
 navigator.serial?.addEventListener('disconnect', event => {
-  if (port && event.target === port) disconnect('USB disconnected. Reconnect the programmer to continue.');
+  // A native USB reset can temporarily remove the port. The uploader owns
+  // errors until verification, then reconnects only to the same selection.
+  if (!flashing && port && event.target === port) disconnect('USB disconnected. Reconnect the programmer to continue.');
 });
 window.addEventListener('esp-leave', () => disconnect());
 window.addEventListener('pagehide', () => { if (port || task) disconnect(); });

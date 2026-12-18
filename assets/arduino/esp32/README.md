@@ -6,10 +6,10 @@ Use the OV2640 to photograph your own iPhone screen. Choose a target in the phot
 
 ## Start in your browser
 
-1. Face the lens of your **ESP32-S3-CAM N16R8** toward you, with both ports at the bottom. Plug a USB-C data cable into **TTL on the right, below BOOT**. Leave OTG empty. See `ESP32-S3-USB.png` or the [Circuit sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=circuit). The sketch assumes [this dual-USB board's camera wiring](https://www.phippselectronics.com/support/esp32-s3-cam-ov2640-2mp-wifi-camera-development-board-users-guide/).
-2. Close Serial Monitor and any other app using the port. Open [Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller) on desktop Chrome or Edge. Choose **Connect ESP32** and the serial port. If you see **USB ready**, you can start **Live video** immediately.
-3. Back up any existing work on the board. Choose **Upload** and confirm the board. The browser writes and verifies the bundled Chapter 18 firmware, including the bootloader, partition table and application. Use Arduino IDE for edited sketches. Leave USB connected. The controller reopens the port after reset.
-4. If asked to enter upload mode, hold BOOT (IO0), tap RST and release BOOT. After verification, press RST with BOOT released if needed and check with the refresh button in Controller.
+1. Face the lens of your **ESP32-S3-CAM N16R8** toward you, with both ports at the bottom. Plug a single USB-C data cable into **OTG on the left, below RST**. Leave TTL empty. See `ESP32-S3-USB.png` or the [Circuit sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=circuit). The sketch assumes [this dual-USB board's camera wiring](https://www.phippselectronics.com/support/esp32-s3-cam-ov2640-2mp-wifi-camera-development-board-users-guide/?seq_no=2).
+2. Close Serial Monitor and any other app using the port. Open [Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller) on desktop Chrome or Edge. Choose **Connect ESP32** and select **Espressif USB JTAG/serial**. If the port is missing, hold BOOT, tap RST and release BOOT. Connect again.
+3. Back up any existing work on the board. Choose **Upload** and confirm the board. The browser writes and verifies the bundled Chapter 18 firmware, including the bootloader, partition table and application. Use Arduino IDE for edited sketches. Keep OTG connected through reset. If prompted, use **Connect ESP32** again. Once you see **OTG ready**, try **Live video**.
+4. If asked to enter upload mode, hold BOOT (IO0), tap RST and release BOOT. After verification, press RST with BOOT released if needed and reconnect. If OTG upload fails, use the right TTL socket for the upload, then move the same cable back to OTG after verification.
 5. On the iPhone, enable **Settings → Accessibility → Touch → AssistiveTouch**, leave **Dwell Control** off and pair **Devices → Bluetooth Devices → Pico Lab Mouse**. See [Apple's pointer guide](https://support.apple.com/en-us/111775). Open the Practice targets on the phone.
 6. Start **Live video**, point the camera straight at the screen and use **Rotate** until it looks upright. Drag across the display to crop. Mark the grey iPhone pointer, choose **Measure**, then mark where the pointer moved. Nudge with an arrow if the pointer is hidden. Each tap on the cropped live video now moves the mouse and clicks once. **Click once** also works immediately at the current pointer.
 7. Use **Disconnect** to release USB. Next time, use **Connect ESP32** to resume. Browser control requires the computer and USB connection. Python is optional for manual control.
@@ -35,7 +35,7 @@ The camera uses a relative Bluetooth mouse. The cyan ring estimates the pointer 
 
 ## Live video and the Code sheet
 
-**Live video** previews the camera over USB even before iPhone pairing. The updated firmware sends 320 x 240 frames. Earlier Chapter 18 firmware sends full-size photos more slowly. The Live badge shows the actual frame size and rate. If it shows 1024 x 768, **Upload** once for 320 x 240 video. Open **USB & iPhone setup** while streaming for JPEG size, time per request and throughput. At 460800 baud, each 45 KiB frame takes at least a second on the serial link.
+**Live video** previews the camera over USB even before iPhone pairing. The updated firmware sends 320 x 240 frames over native USB. The camera can capture the next image during transfer. The Live badge shows measured frame rate and size. Open **USB & iPhone setup** while streaming for JPEG size, request time and throughput. With older TTL firmware, upload the update once and switch to OTG.
 
 **Pause** freezes a frame for aiming. **Capture** pauses the stream and takes a 1024 x 768 photo. Video stays on the computer. Only a photo you review and approve can go to the optional AI helper.
 
@@ -77,7 +77,7 @@ Choose **Disconnect** in the browser before using the port in Arduino IDE or the
 Use a stable camera mount. USB supplies power and serial data. The camera board pairs directly with the phone over Bluetooth Low Energy. Leave the Pico and battery disconnected.
 
 1. Connect USB as described above. Follow [Espressif's Arduino IDE setup](https://docs.espressif.com/projects/arduino-esp32/en/latest/installing.html). Install **esp32 by Espressif Systems 2.0.17** in Boards Manager. Select your COM port and **Core Debug Level → None**.
-2. Open `Project_18_S3_Camera_Mouse/Project_18_S3_Camera_Mouse.ino` and select **ESP32S3 Dev Module**. Choose 16 MB flash, QIO 80 MHz, 16M Flash (3MB APP/9.9MB FATFS), OPI PSRAM, USB CDC On Boot disabled and UART0 upload. The camera uses the ESP32-S3-EYE pin map.
+2. Open `Project_18_S3_Camera_Mouse/Project_18_S3_Camera_Mouse.ino` and select **ESP32S3 Dev Module**. Choose 16 MB flash, QIO 80 MHz, 16M Flash (3MB APP/9.9MB FATFS), OPI PSRAM, **USB Mode** set to **Hardware CDC and JTAG**, **USB CDC On Boot** enabled and **Upload Mode** set to **UART0 / Hardware CDC**. The camera uses the ESP32-S3-EYE pin map.
 3. Use **Upload** in Arduino IDE. Press RST if it stays in upload mode. Close Serial Monitor. Keep the USB cable attached.
 4. Close the demo. From the extracted folder run `py camera_mouse.py`. Select the same COM port and **Connect**. Opening the port can restart the board.
 5. On the unlocked iPhone, turn on Bluetooth and go to **Settings → Accessibility → Touch → AssistiveTouch**. Enable AssistiveTouch. Keep **Dwell Control** off to prevent clicks while hovering. Choose **Devices → Bluetooth Devices → Pico Lab Mouse**. See [Apple's pointer setup](https://support.apple.com/en-us/111775).
@@ -97,7 +97,7 @@ The key is used on the computer to authenticate with OpenAI. Enter it for one re
 
 ## If something goes wrong
 
-- **No COM port or no reply** — Check the USB data cable and programmer driver. Close Serial Monitor and other serial apps. Reset the board, then reconnect.
+- **No COM port or no reply** — Check the data cable and select the left OTG port. Close Serial Monitor and other serial apps. Reset the board, then reconnect.
 - **No camera image** — Disconnect USB before checking the ribbon latch. Check the camera pin map and the OPI PSRAM setting for the ESP32-S3-CAM N16R8.
 - **Waiting for iPhone** — Check pairing, then choose Capture again. If needed, forget the device on the iPhone, reset the board and pair again.
 - **Pointer overshoots** — Adjust [Tracking Sensitivity](https://support.apple.com/guide/iphone/assistivetouch-iph96b21954/ios). Recalibrate away from the screen edges. Relative motion can vary with speed. Always verify on the phone.

@@ -1,14 +1,14 @@
 // Pico Lab 18 | ESP32-S3-CAM N16R8 + OV2640 | Arduino ESP32 2.0.17
 // ESP32S3 Dev Module, 16 MB flash, QIO 80 MHz, 16M Flash (3MB APP/9.9MB FATFS),
-// OPI PSRAM, USB CDC On Boot disabled, Core Debug Level None.
-// Use the TTL USB-C port (CH340, UART0). One BLE device provides mouse and keyboard.
+// OPI PSRAM, Hardware CDC and JTAG, USB CDC On Boot enabled, Core Debug Level None.
+// Connect the left USB-C port marked OTG. One BLE device provides mouse and keyboard.
 // Only the desktop helper talks to the vision API. No API key goes on this board.
 #include <Arduino.h>
 
 #if !defined(CONFIG_IDF_TARGET_ESP32S3)
 #error "Select ESP32S3 Dev Module for the dual USB-C ESP32-S3-CAM."
-#elif ARDUINO_USB_CDC_ON_BOOT
-#error "Disable USB CDC On Boot to use Serial on the TTL port."
+#elif !ARDUINO_USB_MODE || !ARDUINO_USB_CDC_ON_BOOT
+#error "Select Hardware CDC and JTAG and enable USB CDC On Boot for the OTG port."
 #elif !defined(BOARD_HAS_PSRAM) || !defined(CONFIG_SPIRAM_MODE_OCT)
 #error "Select OPI PSRAM for the N16R8 module."
 #endif
@@ -136,47 +136,102 @@ bool startCamera() {
   c.frame_size = FRAMESIZE_XGA;  // 1024 x 768
   c.jpeg_quality = 10;
   c.fb_location = CAMERA_FB_IN_PSRAM;
-  c.fb_count = 1;
-  c.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
+  c.fb_count = 2;
+  c.grab_mode = CAMERA_GRAB_LATEST;
   return esp_camera_init(&c) == ESP_OK;
+}
+
+// HWCDC 2.0.17 can discard queued bytes if a write overruns its buffer
+// during a stall. Only submit space we have, and resume after short writes.
+bool usbWrite(const uint8_t* data, size_t length) {
+  uint32_t lastProgress = millis();
+  while (length) {
+    if (!Serial) return false;
+    const int space = Serial.availableForWrite();
+    if (space > 0) {
+      const size_t count = length < (size_t)space ? length : (size_t)space;
+      const size_t written = Serial.write(data, count);
+      if (written) {
+        data += written;
+        length -= written;
+        lastProgress = millis();
+        continue;
+      }
+    }
+    if (millis() - lastProgress >= 1500) {
+      Serial.flush();
+      return false;
+    }
+    delay(1);
+  }
+  return true;
+}
+
+bool reply(const char* line) {
+  return usbWrite((const uint8_t*)line, strlen(line));
+}
+
+// A queued buffer can still hold an old frame even when its width/height
+// metadata already reflects the new sensor mode. Read the OV2640 JPEG's SOF.
+bool matchesPhoto(const camera_fb_t* frame, bool preview) {
+  const uint8_t* data = frame->buf;
+  const size_t len = frame->len;
+  if (!data || len < 100 || len > 600000 || data[0] != 0xFF || data[1] != 0xD8 ||
+      data[len - 2] != 0xFF || data[len - 1] != 0xD9) return false;
+  size_t i = 2;
+  while (i < len && data[i] == 0xFF) {
+    while (i < len && data[i] == 0xFF) ++i;
+    if (i + 3 > len) return false;
+    const uint8_t marker = data[i++];
+    const size_t size = (data[i] << 8) | data[i + 1];
+    if (size < 2 || i + size > len || marker == 0xDA) return false;
+    if (marker == 0xC0) {
+      if (size < 8) return false;
+      const int height = (data[i + 3] << 8) | data[i + 4];
+      const int width = (data[i + 5] << 8) | data[i + 6];
+      return preview ? width == 320 && height == 240 : width == 1024 && height == 768;
+    }
+    i += size;
+  }
+  return false;
 }
 
 // FRAME and SHOT each return one JPEG. The host chooses when to request another.
 void sendPhoto(bool preview) {
   if (!cameraReady) {
-    Serial.print("ERR Check OV2640 ribbon and PSRAM\n");
+    reply("ERR Check OV2640 ribbon and PSRAM\n");
     return;
   }
   static framesize_t activeSize = FRAMESIZE_XGA;
   const framesize_t requested = preview ? FRAMESIZE_QVGA : FRAMESIZE_XGA;
-  // Hold the only buffer while switching modes so it cannot be refilled
-  // during the change. Keep the smaller 320 x 240 mode between previews.
-  camera_fb_t* frame = esp_camera_fb_get();
-  if (frame && requested != activeSize) {
+  const bool switching = requested != activeSize;
+  if (switching) {
     sensor_t* sensor = esp_camera_sensor_get();
     if (!sensor || sensor->set_framesize(sensor, requested) != 0 ||
         sensor->set_quality(sensor, preview ? 20 : 10) != 0) {
       activeSize = FRAMESIZE_INVALID;  // Retry both settings on the next request.
-      esp_camera_fb_return(frame);
-      Serial.print("ERR Camera mode change failed\n");
+      reply("ERR Camera mode change failed\n");
       return;
     }
     activeSize = requested;
+  }
+  // Drain both queued and in-flight frames after a switch or a still request.
+  // Consecutive previews can use the latest completed frame immediately.
+  const int discard = switching || !preview ? 2 : 0;
+  for (int attempt = 0; attempt < discard + 4; ++attempt) {
+    camera_fb_t* frame = esp_camera_fb_get();
+    if (!frame) break;
+    if (attempt >= discard && matchesPhoto(frame, preview)) {
+      char header[24];
+      snprintf(header, sizeof(header), "JPEG %u\n", (unsigned)frame->len);
+      // Never append an error message to an interrupted binary reply.
+      if (reply(header)) usbWrite(frame->buf, frame->len);
+      esp_camera_fb_return(frame);
+      return;
+    }
     esp_camera_fb_return(frame);
-    frame = esp_camera_fb_get();
   }
-  // Discard the queued frame or the first frame after changing sensor settings.
-  if (frame) {
-    esp_camera_fb_return(frame);
-    frame = esp_camera_fb_get();
-  }
-  if (!frame) {
-    Serial.print("ERR Capture failed\n");
-    return;
-  }
-  Serial.printf("JPEG %u\n", (unsigned)frame->len);
-  Serial.write(frame->buf, frame->len);  // Exact byte count, no trailing newline
-  esp_camera_fb_return(frame);
+  reply("ERR Capture failed\n");
 }
 
 bool mouseReady() {
@@ -253,11 +308,11 @@ bool parseAxis(const char*& p, int& value) {
 
 void command(const char* line) {
   if (!strcmp(line, "HELLO")) {
-    Serial.print(mouseReady() ? "CAM18 1 READY\n" : "CAM18 1 WAIT\n");
+    reply(mouseReady() ? "CAM18 1 READY\n" : "CAM18 1 WAIT\n");
     return;
   }
   if (!strcmp(line, "KBD")) {
-    Serial.print(keyboardReady() ? "KBD READY\n" : "KBD WAIT\n");
+    reply(keyboardReady() ? "KBD READY\n" : "KBD WAIT\n");
     return;
   }
   if (!strncmp(line, "KEY ", 4)) {
@@ -266,10 +321,10 @@ void command(const char* line) {
     if (!keyNumber(p, modifier) || *p++ != ' ' || !keyNumber(p, usage) || *p ||
         !(modifier == 0 || modifier == 2 || modifier == 8 || modifier == 10) ||
         !((usage >= 4 && usage <= 56 && usage != 50) || (usage >= 79 && usage <= 82))) {
-      Serial.print("ERR Invalid key\n");
+      reply("ERR Invalid key\n");
       return;
     }
-    Serial.print(tapKey(modifier, usage) ? "OK\n" : "ERR Check keyboard pairing and input\n");
+    reply(tapKey(modifier, usage) ? "OK\n" : "ERR Check keyboard pairing and input\n");
     return;
   }
   if (!strcmp(line, "SHOT")) {
@@ -292,14 +347,17 @@ void command(const char* line) {
     if (!released && mouseReady()) released = reportMouse(0, 0, 0);
     ok = pressed && released;
   } else {
-    Serial.print("ERR Bad command\n");
+    reply("ERR Bad command\n");
     return;
   }
-  Serial.print(ok ? "OK\n" : "ERR Check mouse pairing and pointer\n");
+  reply(ok ? "OK\n" : "ERR Check mouse pairing and pointer\n");
 }
 
 void setup() {
-  Serial.begin(460800);  // UART0, RX GPIO44 and TX GPIO43 on the ESP32S3 Dev Module
+  // Hardware USB Serial/JTAG ignores the host's nominal UART baud rate.
+  Serial.setTxBufferSize(8192);
+  Serial.setTxTimeoutMs(250);
+  Serial.begin();
   cameraReady = startCamera();
   startMouse();
 }
@@ -313,12 +371,12 @@ void loop() {
   static char line[32];
   static unsigned used = 0;
   static bool invalid = false;
-  while (Serial.available()) {
+  while (Serial.available() > 0) {
     int c = Serial.read();
     if (c == '\n') {
       if (used && line[used - 1] == '\r') --used;
       line[used] = '\0';
-      if (invalid) Serial.print("ERR Bad command\n");
+      if (invalid) reply("ERR Bad command\n");
       else command(line);
       memset(line, 0, sizeof(line));
       used = 0;

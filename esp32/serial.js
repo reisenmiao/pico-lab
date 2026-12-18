@@ -5,6 +5,12 @@ const decoder = new TextDecoder();
 const hello = /^CAM18 1 (READY|WAIT)$/;
 export const BAUD_RATE = 460800;
 
+// The S3's built-in USB Serial/JTAG interface is wired to the OTG socket.
+// The same interface is available in ROM download mode and in our sketch.
+export function isNativePort(info) {
+  return info?.usbVendorId === 0x303a && info.usbProductId === 0x1001;
+}
+
 function reconnect(message) {
   return Object.assign(new Error(message), { reconnect: true });
 }
@@ -44,14 +50,19 @@ export class CameraSerial {
 
   async open() {
     if (this.#opening || this.#closing) throw new Error('Choose a new serial connection.');
-    this.#opening = this.#port.open({ baudRate: BAUD_RATE, bufferSize: 65536 });
+    const native = isNativePort(this.#port.getInfo?.());
+    // Web Serial requires line coding even for USB CDC. Only the TTL bridge
+    // actually clocks bytes through a UART.
+    this.#opening = this.#port.open({ baudRate: native ? 115200 : BAUD_RATE, bufferSize: 65536 });
     await this.#opening;
     try {
       if (this.#closing) throw reconnect('Connection closed.');
       // Some USB adapters assert the active-low reset and boot lines on open.
-      try {
-        await this.#port.setSignals?.({dataTerminalReady: false, requestToSend: false});
-      } catch { /* Adapters without modem signals use the physical RST button. */ }
+      if (!native) {
+        try {
+          await this.#port.setSignals?.({dataTerminalReady: false, requestToSend: false});
+        } catch { /* Adapters without modem signals use the physical RST button. */ }
+      }
       if (this.#closing) throw reconnect('Connection closed.');
       this.#reader = this.#port.readable.getReader();
       this.#writer = this.#port.writable.getWriter();

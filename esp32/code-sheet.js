@@ -11,7 +11,7 @@ export function cameraCode({ run, stop, supported }) {
   const actions = [compile, play, square, serial];
   const labels = actions.map(btn => [btn.title, btn.getAttribute('aria-label'), btn.getAttribute('aria-controls')]);
   const active = () => tools.hasAttribute('data-esp32');
-  let connected = false, busy = false, job, built, listening = false, lines = [];
+  let connected = false, native = false, busy = false, job, built, listening = false, lines = [];
 
   function sync() {
     if (!active()) return;
@@ -68,7 +68,7 @@ export function cameraCode({ run, stop, supported }) {
       }
       if (current !== job) return;
       report('busy', 'Checking ESP32-S3 firmware…');
-      const { verifyFirmware } = await import('./flash.js?v=s3-keys-1');
+      const { verifyFirmware } = await import('./flash.js?v=s3-otg-1');
       await verifyFirmware(undefined, image);
       if (current !== job || source !== editor.value) return;
       built = {source, image};
@@ -88,7 +88,7 @@ export function cameraCode({ run, stop, supported }) {
     serial.setAttribute('aria-expanded', String(listening));
     window.dispatchEvent(new CustomEvent('pico-console-output', {detail:{
       pane:'example-pane', open:listening, reveal,
-      status:connected ? 'ESP32-S3 · 460800 baud' : 'ESP32-S3 · USB offline',
+      status:connected ? (native ? 'ESP32-S3 · Native USB (OTG)' : 'ESP32-S3 · TTL 460800 baud') : 'ESP32-S3 · USB offline',
       text:lines.join('\n')
     }}));
   }
@@ -145,9 +145,10 @@ export function cameraCode({ run, stop, supported }) {
   if (active()) sheetChanged();
   return {
     logLine,
-    update(hasPort, working) {
+    update(hasPort, working, isNative) {
       const changed = connected !== hasPort;
       connected = hasPort;
+      native = isNative;
       busy = working;
       sync();
       if (listening && changed) publish();

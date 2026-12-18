@@ -1,4 +1,4 @@
-import { encodeText } from './keyboard.js?v=s3-keys-1';
+import { encodeText } from './keyboard.js?v=s3-otg-1';
 
 // Use the controller's single serial queue. Only the composer and its buttons
 // generate keystrokes, never page-wide key events or the Code sheet editor.

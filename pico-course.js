@@ -298,7 +298,7 @@
     }
     const figure = circuits[track.value][chapter];
     const s3 = figure === 'esp32-s3-camera-usb';
-    const src = s3 ? 'assets/circuits/esp32-s3-camera-usb.svg'
+    const src = s3 ? 'assets/circuits/esp32-s3-camera-usb.svg?v=s3-otg-1'
       : wiring ? timerAsset('assets/circuits/' + wiring.circuit)
       : figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
       : figure === 'arduino-battery-power'
@@ -309,7 +309,7 @@
     circuitImage.src = src;
     const subject = s3 ? 'ESP32-S3-CAM USB connection' : chapter ? labels[chapter] : 'Raspberry Pi Pico pinout';
     const description = s3
-      ? 'Photo of the ESP32-S3-CAM N16R8. Lens facing you, USB ports at the bottom. Connect to TTL on the right, under BOOT. Leave OTG on the left empty.'
+      ? 'Photo of the ESP32-S3-CAM N16R8. Lens facing you, USB ports at the bottom. Connect to OTG on the left, under RST. Leave TTL on the right empty.'
       : wiring
       ? `${wiring.label} breadboard with Pico USB left. B1–B4 use ${wiring.buttons}. LCD SDA uses ${wiring.sda} and SCL uses ${wiring.scl}. SG90 signal uses ${wiring.servo}.`
       : figure === 'arduino-gearmotor'
@@ -322,7 +322,7 @@
     get('circuit-title').textContent = wiring ? 'Timer phone lock · ' + wiring.label + ' wiring' : subject;
     let note = '';
     if (s3) {
-      note = 'Connect the right TTL port below BOOT to your computer with a USB-C data cable. Leave OTG empty. Choose Connect ESP32, select the serial port, then choose Upload. Keep USB connected for Controller. Pair Pico Lab Mouse on your iPhone via AssistiveTouch. The same device provides keyboard input.';
+      note = 'Connect one USB-C data cable to the left OTG port below RST. Leave TTL empty. Choose Connect ESP32, select Espressif USB JTAG/serial and choose Upload. Keep the same cable connected for live video. Pair Pico Lab Mouse in iPhone AssistiveTouch for both mouse and keyboard.';
     } else if (wiring) {
       note = 'Use the ' + wiring.label + ' firmware. Open the Pico Controller sheet to set the clock and daily unlock times over USB. While unlocked, double-tap B1 to cycle through Normal, Set time and Period. Hold B1 for 2 seconds to toggle Test. Tap B1 to select a field and B2/B3 to adjust it. B4 saves the clock or starts a lock. While locked, B2 adds time in Normal and B3 puts the LCD to sleep. Press any button to wake it. In Test, tap B4 three times to unlock early.';
     } else if (figure === 'arduino-gearmotor') {
@@ -440,7 +440,7 @@
   function download(label, file, originalName) {
     const link = document.createElement('a');
     link.textContent = label;
-    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino)$/i.test(file) ? '?v=s3-keys-1' : '');
+    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino|png|py)$/i.test(file) ? '?v=s3-otg-1' : '');
     if (originalName) link.download = originalName;
     else { link.target = '_blank'; link.rel = 'noopener'; }
     get('downloads').append(link);
@@ -771,7 +771,7 @@
     material.hidden = !file || examples.length < 2;
     displayExample(file);
     displaySweep(sweep);
-    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-keys-1');
+    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-otg-1');
     const kit = isKitLesson();
     const manual = manuals[track.value];
     sheet.hidden = kit;

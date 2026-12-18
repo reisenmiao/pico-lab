@@ -86,10 +86,14 @@ share program logic.
 [Open the chapter](https://reisenmiao.github.io/pico-lab/?project=18) or
 [download the kit](assets/arduino/esp32/Project_18_Kit.zip).
 Face the lens of the [ESP32-S3-CAM N16R8](https://reisenmiao.github.io/pico-lab/?project=18&sheet=circuit)
-toward you with USB at the bottom. Connect **TTL on the right below BOOT**
-to the computer and leave OTG empty. In desktop Chrome or Edge, open
+toward you with USB at the bottom. Connect **OTG on the left below RST**
+to your computer with one USB-C data cable. Leave TTL empty. In desktop Chrome or Edge, open
 [Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller)
-and choose **Connect ESP32**. **Upload** installs the [bundled firmware](esp32/README.md).
+and choose **Connect ESP32**. Select **Espressif USB JTAG/serial**.
+If the port is missing, hold BOOT, tap RST and release BOOT, then reconnect.
+**Upload** installs the [bundled firmware](esp32/README.md). Keep the
+same cable in OTG after verification and reconnect if prompted. Look for
+**OTG ready**. The right TTL socket is available for recovery uploads.
 The check mark in **Code** verifies these firmware files on GitHub Pages.
 Use Arduino IDE with ESP32 core 2.0.17 to upload your own edits.
 
@@ -101,8 +105,8 @@ distance while looking at the same text. Exit Focus, rotate the live video
 upright, then drag across the screen to crop it.
 Mark the iPhone pointer, choose **Measure** and mark its new position.
 Tap the video to move and click immediately. If the pointer drifts, use
-**Mark pointer again**. If the badge shows 1024 x 768, **Upload** the
-current firmware once for 320 x 240 previews. For optional AI targeting,
+**Mark pointer again**. The Live badge shows measured fps for
+320 x 240 previews over native USB. For optional AI targeting,
 run [the vision helper](assets/arduino/esp32/README.md) on your
 computer. The API key stays out of the web page.
 
