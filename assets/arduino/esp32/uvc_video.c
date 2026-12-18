@@ -29,8 +29,8 @@
 // Source: https://github.com/hathach/tinyusb/blob/0.16.0/src/class/video/video_device.c
 // Compile this class alongside the sketch to replace the core's 64-byte
 // video buffer. Keep the hardware, USB core and all other classes unchanged.
-// Local changes: packet size, close/reset notification, MJPEG buffer limit,
-// independent probe storage, end-of-header flag, and recovery on ISO errors.
+// Local changes: full-speed bulk MJPEG, close/reset notification, independent
+// probe storage, end-of-header flag and recovery on transfer errors.
 #include <stdint.h>
 #include "tusb_option.h"
 #undef CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE
@@ -58,7 +58,7 @@ extern void webcam_dropped(void);
 //--------------------------------------------------------------------+
 #define VS_STATE_PROBING      0     /* Configuration in progress */
 #define VS_STATE_COMMITTED    1     /* Ready for streaming or Streaming via bulk endpoint */
-#define VS_STATE_STREAMING    2     /* Streaming via isochronous endpoint */
+#define BULK_MPS              64    /* ESP32-S3 full-speed bulk IN */
 
 typedef struct {
   tusb_desc_interface_t            std;
@@ -125,7 +125,8 @@ typedef struct TU_ATTR_PACKED {
   uint32_t offset;   /* offset for the next payload transfer */
   uint32_t max_payload_transfer_size;
   uint8_t  error_code;/* error code */
-  uint8_t  state;    /* 0:probing 1:committed 2:streaming */
+  uint8_t  state;    /* 0:probing 1:committed */
+  uint8_t  frame_id;
   /*------------- From this point, data is not cleared by bus reset -------------*/
   CFG_TUSB_MEM_ALIGN uint8_t probe[sizeof(video_probe_and_commit_control_t)];
   CFG_TUSB_MEM_ALIGN uint8_t ep_buf[CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE]; /* EP transfer buffer for streaming */
@@ -451,12 +452,9 @@ static bool _update_streaming_parameters(videod_streaming_interface_t const *stm
     interval = frm->uncompressed.dwFrameInterval[0];
     param->dwFrameInterval = interval;
   }
-  uint_fast32_t interval_ms = interval / 10000;
-  TU_ASSERT(interval_ms);
-  uint_fast32_t payload_size = (frame_size + interval_ms - 1) / interval_ms + 2;
-  if (CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE < payload_size)
-    payload_size = CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE;
-  param->dwMaxPayloadTransferSize = payload_size;
+  // USB bulk schedules multiple packets per millisecond. Its negotiated
+  // payload limit is independent of the frame interval.
+  param->dwMaxPayloadTransferSize = sizeof(stm->ep_buf);
   return true;
 }
 
@@ -547,60 +545,17 @@ static bool _negotiate_streaming_parameters(videod_streaming_interface_t const *
     tusb_desc_video_format_t const *fmt = _find_desc_format(tu_desc_next(vs), end, fmtnum);
     tusb_desc_video_frame_t const *frm = _find_desc_frame(tu_desc_next(fmt), end, frmnum);
 
-    uint_fast32_t interval, interval_ms;
+    TU_VERIFY(frm != end);
+    const uint8_t count = frm->uncompressed.bFrameIntervalType;
+    const uint32_t last = count ? count - 1 : 1;
     switch (request) {
-      case VIDEO_REQUEST_GET_MAX:
-        {
-          uint_fast32_t min_interval, max_interval;
-          uint_fast8_t num_intervals = frm->uncompressed.bFrameIntervalType;
-          max_interval = num_intervals ? frm->uncompressed.dwFrameInterval[num_intervals - 1]: frm->uncompressed.dwFrameInterval[1];
-          min_interval = frm->uncompressed.dwFrameInterval[0];
-          interval = max_interval;
-          interval_ms = min_interval / 10000;
-        }
-        break;
-      case VIDEO_REQUEST_GET_MIN:
-        {
-          uint_fast32_t min_interval, max_interval;
-          uint_fast8_t num_intervals = frm->uncompressed.bFrameIntervalType;
-          max_interval = num_intervals ? frm->uncompressed.dwFrameInterval[num_intervals - 1]: frm->uncompressed.dwFrameInterval[1];
-          min_interval = frm->uncompressed.dwFrameInterval[0];
-          interval = min_interval;
-          interval_ms = max_interval / 10000;
-        }
-        break;
-      case VIDEO_REQUEST_GET_DEF:
-        interval = frm->uncompressed.dwDefaultFrameInterval;
-        interval_ms = interval / 10000;
-        break;
-      case VIDEO_REQUEST_GET_RES:
-        {
-          uint_fast8_t num_intervals = frm->uncompressed.bFrameIntervalType;
-          if (num_intervals) {
-            interval = 0;
-          } else {
-            interval = frm->uncompressed.dwFrameInterval[2];
-            interval_ms = interval / 10000;
-          }
-        }
-        break;
+      case VIDEO_REQUEST_GET_MAX: param->dwFrameInterval = frm->uncompressed.dwFrameInterval[last]; break;
+      case VIDEO_REQUEST_GET_MIN: param->dwFrameInterval = frm->uncompressed.dwFrameInterval[0]; break;
+      case VIDEO_REQUEST_GET_DEF: param->dwFrameInterval = frm->uncompressed.dwDefaultFrameInterval; break;
+      case VIDEO_REQUEST_GET_RES: param->dwFrameInterval = count ? 0 : frm->uncompressed.dwFrameInterval[2]; break;
       default: return false;
     }
-    param->dwFrameInterval = interval;
-    if (!interval) {
-      param->dwMaxPayloadTransferSize = 0;
-    } else {
-      uint_fast32_t frame_size = param->dwMaxVideoFrameSize;
-      uint_fast32_t payload_size;
-      if (!interval_ms) {
-        payload_size = frame_size + 2;
-      } else {
-        payload_size = (frame_size + interval_ms - 1) / interval_ms + 2;
-      }
-      if (CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE < payload_size)
-        payload_size = CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE;
-      param->dwMaxPayloadTransferSize = payload_size;
-    }
+    param->dwMaxPayloadTransferSize = param->dwFrameInterval ? sizeof(stm->ep_buf) : 0;
     return true;
   }
   return true;
@@ -682,77 +637,25 @@ static bool _init_vs_configuration(videod_streaming_interface_t *stm)
   return _update_streaming_parameters(stm, param);
 }
 
-/** Set the alternate setting to own video streaming interface.
- *
- * @param[in,out] stm      Streaming interface context.
- * @param[in]     altnum   The target alternate setting number. */
-static bool _open_vs_itf(uint8_t rhport, videod_streaming_interface_t *stm, uint_fast8_t altnum)
+// This device has one bulk IN endpoint on alternate setting zero. Open it
+// once per USB configuration. Repeated SET_INTERFACE requests must not
+// allocate another ESP32-S3 TX FIFO or discard the negotiated profile.
+static bool _open_vs_itf(uint8_t rhport, videod_streaming_interface_t *stm, uint16_t altnum)
 {
-  uint_fast8_t i;
-  TU_LOG_DRV("    reopen VS %d\r\n", altnum);
+  TU_VERIFY(altnum == 0);
+  if (stm->desc.ep[0]) return true;
   uint8_t const *desc = _videod_itf[stm->index_vc].beg;
-
-  /* Close endpoints of previous settings. */
-  for (i = 0; i < TU_ARRAY_SIZE(stm->desc.ep); ++i) {
-    uint_fast16_t ofs_ep = stm->desc.ep[i];
-    if (!ofs_ep) break;
-    uint8_t  ep_adr = _desc_ep_addr(desc + ofs_ep);
-    usbd_edpt_close(rhport, ep_adr);
-    stm->desc.ep[i] = 0;
-    TU_LOG_DRV("    close EP%02x\r\n", ep_adr);
-  }
-
-  if (!altnum || stm->buffer) webcam_closed();
-  /* clear transfer management information */
-  stm->buffer  = NULL;
-  stm->bufsize = 0;
-  stm->offset  = 0;
-
-  /* Find a alternate interface */
-  uint8_t const *beg = desc + stm->desc.beg;
+  tusb_desc_interface_t const *itf = (tusb_desc_interface_t const *)(desc + stm->desc.beg);
+  TU_VERIFY(itf->bAlternateSetting == 0 && itf->bNumEndpoints == 1);
+  stm->desc.cur = stm->desc.beg;
+  TU_VERIFY(_init_vs_configuration(stm));
   uint8_t const *end = desc + stm->desc.end;
-  uint8_t const *cur = _find_desc_itf(beg, end, _desc_itfnum(beg), altnum);
+  uint8_t const *cur = _find_desc_ep(tu_desc_next(itf), end);
   TU_VERIFY(cur < end);
-
-  uint_fast8_t numeps = ((tusb_desc_interface_t const *)cur)->bNumEndpoints;
-  TU_ASSERT(numeps <= TU_ARRAY_SIZE(stm->desc.ep));
-  stm->desc.cur = (uint16_t)(cur - desc); /* Save the offset of the new settings */
-  // Keep the committed parameters when the host pauses and resumes with
-  // SET_INTERFACE alone. A new PROBE can still renegotiate the format.
-  if (!altnum) {
-    if (stm->state == VS_STATE_STREAMING) stm->state = VS_STATE_COMMITTED;
-    if (stm->state != VS_STATE_COMMITTED) TU_VERIFY(_init_vs_configuration(stm));
-  } else if (!stm->max_payload_transfer_size) {
-    TU_VERIFY(_init_vs_configuration(stm));
-    stm->max_payload_transfer_size =
-      ((video_probe_and_commit_control_t *)stm->probe)->dwMaxPayloadTransferSize;
-  }
-  /* Open bulk or isochronous endpoints of the new settings. */
-  for (i = 0, cur = tu_desc_next(cur); i < numeps; ++i, cur = tu_desc_next(cur)) {
-    cur = _find_desc_ep(cur, end);
-    TU_ASSERT(cur < end);
-    tusb_desc_endpoint_t const *ep = (tusb_desc_endpoint_t const*)cur;
-    uint_fast32_t max_size = stm->max_payload_transfer_size;
-    if (altnum) {
-      if ((TUSB_XFER_ISOCHRONOUS == ep->bmAttributes.xfer) &&
-          (tu_edpt_packet_size(ep) < max_size)) {
-        /* FS must be less than or equal to max packet size */
-        return false;
-      }
-    } else {
-      TU_VERIFY(TUSB_XFER_BULK == ep->bmAttributes.xfer);
-    }
-    TU_ASSERT(usbd_edpt_open(rhport, ep));
-    stm->desc.ep[i] = (uint16_t) (cur - desc);
-    TU_LOG_DRV("    open EP%02x\r\n", _desc_ep_addr(cur));
-  }
-  if (altnum) {
-    TU_VERIFY(stm->max_payload_transfer_size > 2 && stm->max_payload_transfer_size <= sizeof(stm->ep_buf));
-    stm->ep_buf[0] = 2;
-    stm->ep_buf[1] = 0x80;
-    stm->state = VS_STATE_STREAMING;
-  }
-  TU_LOG_DRV("    done\r\n");
+  tusb_desc_endpoint_t const *ep = (tusb_desc_endpoint_t const *)cur;
+  TU_VERIFY(ep->bmAttributes.xfer == TUSB_XFER_BULK && tu_edpt_packet_size(ep) == BULK_MPS);
+  TU_VERIFY(usbd_edpt_open(rhport, ep));
+  stm->desc.ep[0] = (uint16_t)(cur - desc);
   return true;
 }
 
@@ -766,6 +669,9 @@ static uint_fast16_t _prepare_in_payload(videod_streaming_interface_t *stm)
   if (hdr_len + remaining < pkt_len) {
     pkt_len = hdr_len + remaining;
   }
+  // End every UVC payload with a short USB packet, including the final
+  // payload of an aligned JPEG. Carry the last byte into the next payload.
+  if (pkt_len % BULK_MPS == 0) --pkt_len;
   uint_fast16_t data_len = pkt_len - hdr_len;
   memcpy(&stm->ep_buf[hdr_len], stm->buffer + stm->offset, data_len);
   stm->offset += data_len;
@@ -968,7 +874,11 @@ static int handle_video_stm_cs_req(uint8_t rhport, uint8_t stage,
       switch (request->bRequest) {
         case VIDEO_REQUEST_SET_CUR:
           if (stage == CONTROL_STAGE_SETUP) {
-            if (self->state == VS_STATE_COMMITTED) _init_vs_configuration(self);
+            if (self->state == VS_STATE_COMMITTED) {
+              self->buffer = NULL;
+              webcam_closed();
+              TU_VERIFY(_init_vs_configuration(self), VIDEO_ERROR_UNKNOWN);
+            }
             TU_VERIFY(sizeof(video_probe_and_commit_control_t) >= request->wLength, VIDEO_ERROR_UNKNOWN);
             TU_VERIFY(tud_control_xfer(rhport, request, self->probe, sizeof(video_probe_and_commit_control_t)),
                       VIDEO_ERROR_UNKNOWN);
@@ -1041,10 +951,8 @@ static int handle_video_stm_cs_req(uint8_t rhport, uint8_t stage,
               self->buffer  = NULL;
               self->bufsize = 0;
               self->offset  = 0;
-              /* initialize payload header */
-              tusb_video_payload_header_t *hdr = (tusb_video_payload_header_t*)self->ep_buf;
-              hdr->bHeaderLength = sizeof(*hdr);
-              hdr->bmHeaderInfo  = 0x80; /* UVC End of Header */
+              // An earlier transfer can still own ep_buf until the host
+              // resumes polling. Initialize it only after claiming the EP.
             }
           }
           return VIDEO_ERROR_NONE;
@@ -1154,10 +1062,9 @@ bool tud_video_n_frame_xfer(uint_fast8_t ctl_idx, uint_fast8_t stm_idx, void *bu
   if (!ep_addr) return false;
 
   TU_VERIFY( usbd_edpt_claim(0, ep_addr) );
-  /* update the packet header */
-  tusb_video_payload_header_t *hdr = (tusb_video_payload_header_t*)stm->ep_buf;
-  hdr->FrameID   ^= 1;
-  hdr->EndOfFrame = 0;
+  stm->frame_id ^= 1;
+  stm->ep_buf[0] = 2;
+  stm->ep_buf[1] = 0x80 | stm->frame_id;  // End of header, new FID, no EOF yet.
   /* update the packet data */
   stm->buffer     = (uint8_t*)buffer;
   stm->offset     = 0;
@@ -1166,6 +1073,7 @@ bool tud_video_n_frame_xfer(uint_fast8_t ctl_idx, uint_fast8_t stm_idx, void *bu
   if (!pkt_len) usbd_edpt_release(0, ep_addr);
   if (!pkt_len || !usbd_edpt_xfer(0, ep_addr, stm->ep_buf, (uint16_t)pkt_len)) {
     stm->buffer = NULL;
+    stm->frame_id ^= 1; // No packet reached the host.
     return false;
   }
   return true;
@@ -1319,7 +1227,7 @@ bool videod_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint3
       else if (usbd_edpt_xfer(rhport, ep_addr, stm->ep_buf, (uint16_t)pkt_len)) return true;
     }
   }
-  /* A failed ISO packet drops one JPEG. Only a complete image resets the watchdog. */
+  /* A failed transfer drops one JPEG. Only a complete image resets the watchdog. */
   stm->buffer  = NULL;
   stm->bufsize = 0;
   stm->offset  = 0;

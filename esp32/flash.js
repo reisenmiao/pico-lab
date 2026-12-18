@@ -31,8 +31,8 @@ const bundledApp = {
 };
 const cameraApp = {
   file: 's3/camera-only.bin', address: 0x10000,
-  sha256: '5e2277f0925b003760490b9d6d09c1e94e198924e6afd4dc6e2fee72758f2194',
-  md5: '0f5ea56eda0296770c4000491d3d9f9f'
+  sha256: '8244040e7ff86b2782ed6b70e2deb508e2ca5a55427a35abda94b5b533f2cd5c',
+  md5: '8a318a839b705c218460063075f220a6'
 };
 const appPartitionSize = 3 * 1024 * 1024;
 

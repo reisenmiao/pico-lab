@@ -25,13 +25,14 @@
 constexpr uint8_t cameraClockPin = 15;
 constexpr uint32_t fps = 15;
 constexpr uint32_t frameInterval = 10000000 / fps;  // UVC units of 100 ns.
-constexpr uint16_t packetSize = 960;  // Must match uvc_video.c.
+// Full-speed bulk splits each UVC payload across 64-byte USB packets.
+constexpr uint16_t payloadSize = 960;  // Must match uvc_video.c.
+constexpr uint16_t packetSize = 64;
 constexpr uint32_t maxJpeg = 60 * 1024;
-static_assert(maxJpeg <= (packetSize - 2) * (1000 / fps), "Frame exceeds USB budget");
 extern "C" uint16_t webcam_packet_size(void);
 
 // UVC 1.5: control interface 0, OV5640 input 1, streaming output 2.
-// Alternate setting 0 is idle. Setting 1 opens the isochronous IN pipe.
+// Bulk has a single alternate setting. COMMIT starts capture.
 constexpr uint8_t streamEP = 0x81;
 const uint8_t webcamDescriptor[] = {
   TUD_VIDEO_DESC_IAD(0, 2, 0),
@@ -40,7 +41,7 @@ const uint8_t webcamDescriptor[] = {
     TUD_VIDEO_DESC_CAMERA_TERM_LEN + TUD_VIDEO_DESC_OUTPUT_TERM_LEN, 27000000, 1),
   TUD_VIDEO_DESC_CAMERA_TERM(1, 0, 0, 0, 0, 0, 0),
   TUD_VIDEO_DESC_OUTPUT_TERM(2, VIDEO_TT_STREAMING, 0, 1, 0),
-  TUD_VIDEO_DESC_STD_VS(1, 0, 0, 0),
+  TUD_VIDEO_DESC_STD_VS(1, 0, 1, 0),
   TUD_VIDEO_DESC_CS_VS_INPUT(1, TUD_VIDEO_DESC_CS_VS_FMT_MJPEG_LEN +
     TUD_VIDEO_DESC_CS_VS_FRM_MJPEG_CONT_LEN + TUD_VIDEO_DESC_CS_VS_COLOR_MATCHING_LEN,
     streamEP, 0, 2, 0, 0, 0, 0),
@@ -49,8 +50,7 @@ const uint8_t webcamDescriptor[] = {
     maxJpeg, frameInterval, frameInterval, frameInterval, frameInterval),
   TUD_VIDEO_DESC_CS_VS_COLOR_MATCHING(VIDEO_COLOR_PRIMARIES_BT709,
     VIDEO_COLOR_XFER_CH_BT709, VIDEO_COLOR_COEF_SMPTE170M),
-  TUD_VIDEO_DESC_STD_VS(1, 1, 1, 0),
-  TUD_VIDEO_DESC_EP_ISO(streamEP, packetSize, 1)
+  TUD_VIDEO_DESC_EP_BULK(streamEP, packetSize, 0)
 };
 
 uint16_t describeWebcam(uint8_t* dst, uint8_t* itf) {
@@ -123,10 +123,12 @@ size_t imageBytes = 0;
 std::atomic<bool> queued(false), sending(false);
 std::atomic<uint32_t> session(0);
 uint32_t frameSession = 0;
-bool stalled = false;
+std::atomic<bool> stalled(false);
 
 void tud_video_frame_xfer_complete_cb(uint_fast8_t, uint_fast8_t) {
   lastGoodMs = millis();
+  // A bulk host can resume reading the pending frame without a new COMMIT.
+  stalled = false;
   sending = false;
 }
 
@@ -134,8 +136,7 @@ extern "C" void webcam_dropped(void) {
   sending = false;
 }
 
-// The companion driver also reports alternate setting 0 and USB reset.
-// These cancel an in-flight frame without a normal completion callback.
+// USB reset and renegotiation cancel an in-flight frame.
 extern "C" void webcam_closed(void) {
   ++session;
   sending = false;
@@ -156,7 +157,7 @@ void sendFrame(void*) {
 
 void setup() {
   stopCamera();
-  if (!psramFound() || webcam_packet_size() != packetSize) return;
+  if (!psramFound() || webcam_packet_size() != payloadSize) return;
   usbImage = (uint8_t*)ps_malloc(maxJpeg);
   if (!usbImage) return;
   // Use the Arduino TinyUSB product ID, separate from the ROM programmer.
@@ -184,8 +185,10 @@ void loop() {
   if (cameraReady && millis() - lastSuccess > 2000) {
     // A stalled host cannot keep the sensor running. Leave the USB buffer
     // untouched until the transfer completes or the host closes the pipe.
-    stopCamera();
     stalled = true;
+    // A transfer can complete while the main loop checks the deadline.
+    if (lastGoodMs.load() != lastSuccess) stalled = false;
+    stopCamera();
     return;
   }
   if (queued || sending) return;

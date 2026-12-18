@@ -35,11 +35,12 @@ and capture can overlap. Invalid or oversized frames are skipped.
 
 The accompanying [uvc_video.c](../assets/arduino/esp32/uvc_video.c) adapts
 [TinyUSB 0.16.0](https://github.com/hathach/tinyusb/blob/0.16.0/src/class/video/video_device.c)
-under its MIT license. It uses a 960-byte isochronous endpoint, keeps probe
-requests separate from frame data and handles host stops and transfer errors.
-Closing the stream or suspending USB puts the OV5640 in standby, releases
-the camera driver and stops XCLK. A watchdog also requests standby when no
-transfer has succeeded for two seconds. A blocked camera call can delay it.
+under its MIT license. It uses one full-speed bulk IN endpoint. Each UVC
+payload fits in 960 bytes and travels in USB packets of at most 64 bytes.
+The host commits a format to start the stream. If it stops requesting data,
+the firmware puts the OV5640 in standby, releases the camera driver and
+stops XCLK after two seconds without a completed frame. A blocked camera
+call can delay this. USB suspend also requests standby.
 Standby still supplies power and cannot protect against hardware faults.
 
 **Live video** and **Capture** request browser camera permission. The
@@ -229,8 +230,8 @@ and build paths can change the binary digest between builds.
 The bundled `camera-mouse.bin` contains 965,616 bytes with SHA-256
 `6f50e63653010a4987d6c6ddb8728480aa5ab55228bf674af302ea63eb8136c2`.
 
-The bundled `camera-only.bin` contains 345,488 bytes with SHA-256
-`5e2277f0925b003760490b9d6d09c1e94e198924e6afd4dc6e2fee72758f2194`.
+The bundled `camera-only.bin` contains 345,072 bytes with SHA-256
+`8244040e7ff86b2782ed6b70e2deb508e2ca5a55427a35abda94b5b533f2cd5c`.
 
 Copy the following files into `firmware/s3/`.
 

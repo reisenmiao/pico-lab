@@ -94,7 +94,7 @@ export async function playWebcam(signal, onFrame, onError) {
       NotFoundError: missing,
       OverconstrainedError: missing,
       NotAllowedError: 'Allow camera access for this site and select ' + name + '.',
-      NotReadableError: 'Close other apps using the USB webcam and try again.'
+      NotReadableError: 'USB webcam could not start. Close any other camera apps. If this keeps happening, update the Camera only firmware.'
     };
     fail(errors[error.name] || error.message || missing);
   }

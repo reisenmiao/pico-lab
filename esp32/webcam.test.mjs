@@ -93,3 +93,12 @@ test('a late permission grant after Pause releases the stream without displaying
   assert.equal(f.video.srcObject, null);
   assert.deepEqual(f.errors, []);
 });
+
+test('a webcam startup failure leaves the camera idle and suggests a firmware check', async t => {
+  const f = fixture(t);
+  f.media.getUserMedia = async () => { throw new DOMException('Start failed', 'NotReadableError'); };
+  await f.start();
+  assert.match(f.errors[0], /could not start.*Camera only firmware/);
+  assert.equal(f.video.srcObject, null);
+  assert.deepEqual(f.frames, []);
+});
