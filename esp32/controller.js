@@ -1,8 +1,8 @@
-import { BAUD_RATE, CameraSerial, isCameraPort, isNativePort } from './serial.js?v=s3-uvc-8';
+import { BAUD_RATE, CameraSerial, isCameraPort, isNativePort } from './serial.js?v=s3-uvc-9';
 import { saveForReload, takeReloadSession, previouslySelectedPort } from './reconnect.js?v=s3-reload-1';
 import { Aim } from './aim.js?v=s3-uvc-1';
-import { playWebcam } from './webcam.js?v=s3-uvc-8';
-import { cameraCode } from './code-sheet.js?v=s3-uvc-8';
+import { playWebcam } from './webcam.js?v=s3-uvc-9';
+import { cameraCode } from './code-sheet.js?v=s3-uvc-9';
 import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
 import { focusAid } from './focus.js?v=s3-otg-1';
 
@@ -404,7 +404,7 @@ function uploadProgram(app) {
     update();
     let verified = false;
     try {
-      const {flash} = await import('./flash.js?v=s3-uvc-8');
+      const {flash} = await import('./flash.js?v=s3-uvc-9');
       check();
       await board?.close();
       check();

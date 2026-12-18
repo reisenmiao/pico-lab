@@ -301,7 +301,7 @@ void setup() {
   if (!usbImage) return;
   // Use the Arduino TinyUSB product ID, separate from the ROM programmer.
   USB.PID(0x0002);
-  USB.firmwareVersion(0x0123);
+  USB.firmwareVersion(0x0124);
   USB.productName("Pico Lab OV5640");
   USB.manufacturerName("Pico Lab");
   // Give this composite configuration a distinct Windows device instance.

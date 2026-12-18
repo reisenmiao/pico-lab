@@ -50,6 +50,12 @@ extern void webcam_pipe_reset(void);
 
 #include "class/video/video_device.h"
 
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+#include "esp_rom_sys.h"
+#include "soc/usb_struct.h"
+#include "soc/usb_reg.h"
+#endif
+
 // Level where CFG_TUSB_DEBUG must be at least for this driver is logged
 #ifndef CFG_TUD_VIDEO_LOG_LEVEL
   #define CFG_TUD_VIDEO_LOG_LEVEL   CFG_TUD_LOG_LEVEL
@@ -162,13 +168,66 @@ tu_static uint8_t const _cap_get_set = 0x3u; /* support for GET and SET */
 // Two read-only USB strings help diagnose a failed open without a second
 // cable. Only the USB task touches these buffers. Never log image data.
 char webcam_requests[120] = "UVC ";
-char webcam_status[96] = "Waiting for COMMIT";
+char webcam_status[120] = "Waiting for COMMIT";
 static unsigned commits, submissions, packets, frames;
+static unsigned canceled, busy_claims;
 
 static void report_stream(void)
 {
   snprintf(webcam_status, sizeof webcam_status, "Commits %u, submitted %u, packets %u, frames %u",
            commits, submissions, packets, frames);
+  if (canceled || busy_claims) {
+    size_t n = strlen(webcam_status);
+    snprintf(webcam_status + n, sizeof webcam_status - n, " c%u b%u", canceled, busy_claims);
+  }
+}
+
+// Windows can stop issuing IN tokens partway through a JPEG. In this
+// Arduino core the ordinary clear-stall only resets DATA0, and a forced
+// stall can wait indefinitely. Retire just the abandoned video packet
+// on the USB task, keeping EP0, CDC and the allocated TX FIFOs intact.
+static void cancel_webcam_packet(uint8_t rhport, uint8_t ep)
+{
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+  if (ep != 0x83 || !usbd_edpt_busy(rhport, ep)) return;
+  usb_in_endpoint_t *in = &USB0.in_ep_reg[3];
+  const uint32_t mask = 1u << 3;
+  const uint32_t irq = USB0.daintmsk & mask;
+  USB0.daintmsk &= ~mask;
+  const uint32_t ctl = in->diepctl;
+  const uint32_t fifo = (ctl & USB_D_TXFNUM1_M) >> USB_D_TXFNUM1_S;
+  bool aborted = false;
+  // An endpoint already disabled may have a completion in TinyUSB's
+  // queue. Never generate a second event for it.
+  if (fifo && (ctl & USB_D_EPENA1_M)) {
+    in->diepctl |= USB_DI_SNAK1_M;
+    for (unsigned i = 0; i < 100; ++i) {
+      if (!(in->diepctl & USB_D_EPENA1_M) ||
+          (in->diepctl & USB_D_NAKSTS1_M) || (in->diepint & USB_D_INEPNAKEFF3_M)) break;
+      esp_rom_delay_us(1);
+    }
+    if ((in->diepctl & USB_D_EPENA1_M) &&
+        ((in->diepctl & USB_D_NAKSTS1_M) || (in->diepint & USB_D_INEPNAKEFF3_M))) {
+      USB0.dtknqr4_fifoemptymsk &= ~mask;
+      in->diepctl |= USB_D_EPDIS1_M | USB_DI_SNAK1_M;
+      for (unsigned i = 0; i < 100 && (in->diepctl & USB_D_EPENA1_M); ++i) esp_rom_delay_us(1);
+      if (!(in->diepctl & USB_D_EPENA1_M) && !(in->diepint & USB_D_XFERCOMPL3_M)) {
+        in->diepint = USB_D_EPDISBLD3_M | USB_D_INEPNAKEFF3_M;
+        USB0.grstctl = USB_TXFFLSH_M | (fifo << USB_TXFNUM_S);
+        for (unsigned i = 0; i < 100 && (USB0.grstctl & USB_TXFFLSH_M); ++i) esp_rom_delay_us(1);
+        aborted = !(USB0.grstctl & USB_TXFFLSH_M);
+      }
+    }
+  }
+  USB0.daintmsk |= irq;
+  if (aborted) {
+    ++canceled;
+    dcd_event_xfer_complete(rhport, ep, 0, XFER_RESULT_FAILED, false);
+  }
+#else
+  (void)rhport;
+  (void)ep;
+#endif
 }
 
 static void report_request(tusb_control_request_t const *req, int err)
@@ -728,9 +787,13 @@ static int handle_video_stm_cs_req(uint8_t rhport, uint8_t stage,
             }
             self->committed = current;
             self->max_payload_transfer_size = current.dwMaxPayloadTransferSize;
-            // Keep the bulk transfer buffer untouched until the next claim.
+            // Some hosts recommit without first clearing the pipe.
             self->buffer = NULL;
             self->bufsize = self->offset = 0;
+            if (self->desc.ep[0]) {
+              const uint8_t *desc = _videod_itf[self->index_vc].beg;
+              cancel_webcam_packet(rhport, _desc_ep_addr(desc + self->desc.ep[0]));
+            }
             self->state = VS_STATE_COMMITTED;
             ++commits;
             report_stream();
@@ -847,7 +910,11 @@ bool tud_video_n_frame_xfer(uint_fast8_t ctl_idx, uint_fast8_t stm_idx, void *bu
   }
   if (!ep_addr) return false;
 
-  TU_VERIFY( usbd_edpt_claim(0, ep_addr) );
+  if (!usbd_edpt_claim(0, ep_addr)) {
+    ++busy_claims;
+    report_stream();
+    return false;
+  }
   ++submissions;
   report_stream();
   stm->frame_id ^= 1;
@@ -957,9 +1024,7 @@ bool videod_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_
   if (stage == CONTROL_STAGE_SETUP) report_request(request, 0);
   // Windows resets the bulk pipe on reopen, even if it wasn't halted.
   // TinyUSB 0.16 skips the DATA0 reset on a non-halted pipe. Restore the
-  // toggle directly. Forcing a stall here can block the USB task waiting
-  // for a host that has already stopped reading. Leave endpoint ownership
-  // with TinyUSB until the outstanding packet completes.
+  // toggle after retiring any outstanding transfer.
   // TinyUSB supplies the control status response for endpoint requests.
   if (request->bmRequestType == 0x02 && request->bRequest == TUSB_REQ_CLEAR_FEATURE &&
       request->wValue == TUSB_REQ_FEATURE_EDPT_HALT && !request->wLength) {
@@ -968,10 +1033,11 @@ bool videod_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_
     uint8_t ep = _desc_ep_addr(_videod_itf[0].beg + stm->desc.ep[0]);
     TU_VERIFY(request->wIndex == ep);
     if (stage == CONTROL_STAGE_SETUP) {
-      dcd_edpt_clear_stall(rhport, ep);
       bool pending = stm->buffer != NULL;
       stm->buffer = NULL;
       stm->offset = stm->bufsize = 0;
+      cancel_webcam_packet(rhport, ep);
+      dcd_edpt_clear_stall(rhport, ep);
       if (pending) webcam_pipe_reset();
       else webcam_dropped();
     }

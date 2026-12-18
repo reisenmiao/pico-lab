@@ -1,5 +1,5 @@
 import { ESPLoader, Transport, ESPRESSIF_VID } from './vendor/esptool-js-0.7.1.js';
-import { isNativePort } from './serial.js?v=s3-uvc-8';
+import { isNativePort } from './serial.js?v=s3-uvc-9';
 
 function usbDisconnected() {
   return new Error('USB Serial/JTAG disconnected. Wait for the port to return, then reconnect and retry Upload.');
@@ -31,8 +31,8 @@ const bundledApp = {
 };
 const cameraApp = {
   file: 's3/camera-only.bin', address: 0x10000,
-  sha256: 'be3dd9232e95c42025a43e6d439d2a2d2ddbbcfa58f9e5c916c11ee85d8027f1',
-  md5: 'f5c92d5a58820c22859859cc9f2ffac0'
+  sha256: 'b1062cbc9e558b1ac9d2b0d04955eae9fb0eb850a6b8d7b6c6fa88bdfe11fc7c',
+  md5: 'ba931b29c60d0b5482e19e258ada8398'
 };
 const appPartitionSize = 3 * 1024 * 1024;
 

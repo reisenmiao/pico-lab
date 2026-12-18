@@ -10,7 +10,10 @@ If the camera or board becomes unusually hot, unplug it if safe and stop using i
 
 Open [Camera only](https://reisenmiao.github.io/pico-lab/?project=18&program=camera&sheet=controller,code) in desktop Chrome or Edge. On a working diymore ESP32-S3-CAM N16R8, use one USB-C data cable in the left **OTG** port below RST. Choose **Connect ESP32**, select **Espressif USB JTAG/serial**, then choose **Upload**. The progress bar sits between the sketch and Terminal. Use **Previous** and **Next** to read the log, or **Last** to follow new output.
 
-After reset the serial port disappears and **Pico Lab OV5640** appears as a UVC webcam. Close any other camera apps. Click **Live video** or **Capture**, allow camera access and choose that webcam if prompted. If the browser initially opens another camera before showing device names, the Controller releases it without displaying or saving that image. Video stays on your computer. You can also use a desktop webcam app.
+After reset, the programmer gives way to **Pico Lab OV5640** and a **USB Serial Device** on the same OTG cable. Close other camera apps and choose one video connection.
+
+* **Webcam** — Click **Live video** or **Capture** and choose **Pico Lab OV5640** if prompted. If the browser initially opens another camera before showing device names, the Controller releases it without displaying or saving that image. You can also use a desktop webcam app.
+* **Direct USB** — Choose **Connect ESP32**, select the board’s **USB Serial Device**, then choose **Live video** or **Capture**. Choose **Disconnect** to return to the webcam. Video stays on your computer in both modes.
 
 Live video targets 640 × 480 MJPEG at 15 fps. The badge shows the measured rate. **Capture** keeps one frame and stops video. **Rotate**, **Focus** and **Save JPEG** work locally. The controller holds the last good picture during brief blackouts and stops after three seconds of solid black. Check the lens and lighting. For a stalled stream, close other camera apps and start Live video again.
 

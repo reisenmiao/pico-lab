@@ -61,9 +61,12 @@ under its MIT license. Camera only advertises a single UVC 1.1 mode,
 so querying the format keeps the active stream intact. The driver also
 handles 26-byte and padded 48-byte requests. Unsupported camera controls
 stall on the control endpoint. Each video payload fits into a single
-64-byte full-speed bulk IN packet. When Windows resets the bulk pipe on
-reopen, the driver cancels the unfinished transfer and resets the data
-toggle so the next JPEG starts cleanly.
+64-byte full-speed bulk IN packet. Starting with firmware 0x0124, the driver
+retires a pending video packet when Windows clears the pipe or recommits
+the format. It flushes only the video FIFO and bounds the hardware waits
+so the serial interface remains available. A pipe reset also resets the
+data toggle. The USB diagnostic string records canceled packets (`c`)
+and unsuccessful attempts to claim the endpoint (`b`).
 The host commits a format to start the stream. If it stops requesting data,
 the firmware puts the OV5640 in standby, releases the camera driver and
 stops XCLK after two seconds without a completed frame. A blocked camera
