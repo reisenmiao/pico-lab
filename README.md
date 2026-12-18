@@ -85,12 +85,17 @@ share program logic.
 
 [Open the chapter](https://reisenmiao.github.io/pico-lab/?project=18) or
 [download the kit](assets/arduino/esp32/Project_18_Kit.zip).
-Try `py camera_mouse.py --demo` after installing the Python requirements.
-For live use, upload with Arduino IDE and ESP32 core 2.0.17. Pair the
-AI-Thinker ESP32-CAM with iPhone AssistiveTouch and open the
-[Practice sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice).
-The [desktop helper](assets/arduino/esp32/README.md) asks before sending the
-screen crop to OpenAI. Movement and clicking require separate actions.
+In desktop Chrome or Edge, open [Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller),
+choose **Connect ESP32** and select the ESP32-CAM-MB port. **Upload** installs
+the [bundled AI-Thinker firmware](esp32/README.md) once. Use Arduino IDE with
+ESP32 core 2.0.17 to upload your own edits. Pair Pico Lab Mouse in iPhone
+AssistiveTouch and open the [Practice sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice).
+The browser can capture a photo, aim and send a confirmed click. For optional
+AI targeting, run [the vision helper](assets/arduino/esp32/README.md) on your
+computer. The API key stays out of the web page.
+
+Run `node --test esp32/flash.test.mjs esp32/serial.test.mjs` to test the
+flasher and controller protocol with simulated USB devices.
 
 ## Checking the compiler
 

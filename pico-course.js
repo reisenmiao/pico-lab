@@ -14,6 +14,7 @@
   const schematicControl = get('schematic-control'), schematicPane = get('schematic-pane');
   const simulatorControl = get('simulator-control'), simulatorPane = get('simulator-pane');
   const practiceControl = get('practice-control'), practicePane = get('practice-pane');
+  const espControl = get('esp-control'), espPane = get('esp-pane');
   const targets = get('practice-targets');
   let hits = 0;
   function showHit(button) {
@@ -86,7 +87,7 @@
   sweepName.textContent = 'SG90 sweep';
   get('sketch-tools').prepend(originalName);
   get('sweep-sketch-tools').prepend(sweepName);
-  const viewControls = [exampleControl, guideControl, circuitControl, sweepControl, schematicControl, periodControl, simulatorControl, practiceControl];
+  const viewControls = [exampleControl, guideControl, circuitControl, sweepControl, schematicControl, periodControl, simulatorControl, practiceControl, espControl];
   const paneFor = control => get(control.firstElementChild.getAttribute('aria-controls'));
   const viewer = examplePane.parentElement;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -128,7 +129,7 @@
     expand.onclick = () => enlarge(paper, toggle.textContent);
     paper.append(expand);
     paper.addEventListener('dblclick', event => {
-      if (event.target.closest('button, a, input, textarea, select, label, summary, [contenteditable]')) return;
+      if (event.target.closest('button, a, input, textarea, select, label, summary, canvas, [contenteditable]')) return;
       event.preventDefault();
       window.getSelection()?.removeAllRanges();
       if (focusView.open) focusView.close();
@@ -168,7 +169,7 @@
   });
   // Keep the camera workspace independent of the Pico sheets and their saved order.
   const courseLayout = 'pico-course:sheet-layout', cameraLayout = courseLayout + ':camera';
-  const cameraViews = {pdf: guideControl, circuit: circuitControl, code: exampleControl, practice: practiceControl};
+  const cameraViews = {pdf: guideControl, circuit: circuitControl, code: exampleControl, controller: espControl, practice: practiceControl};
   const defaultCameraViews = () => matchMedia('(max-width:800px)').matches
     ? [guideControl] : [guideControl, circuitControl, exampleControl];
   let layoutKey, cameraRequest;
@@ -322,7 +323,7 @@
     if (wiring) {
       note = 'Use the ' + wiring.label + ' firmware. Open the Pico Controller sheet to set the clock and daily unlock times over USB. While unlocked, double-tap B1 to cycle through Normal, Set time and Period. Hold B1 for 2 seconds to toggle Test. Tap B1 to select a field and B2/B3 to adjust it. B4 saves the clock or starts a lock. While locked, B2 adds time in Normal and B3 puts the LCD to sleep. Press any button to wake it. In Test, tap B4 three times to unlock early.';
     } else if (figure === 'esp32-camera-mouse') {
-      note = 'Mount the AI-Thinker ESP32-CAM with its OV2640 camera on the ESP32-CAM-MB USB base. After you review the screen crop, the computer sends it to the OpenAI API. The board acts as a Bluetooth LE mouse through iPhone AssistiveTouch. No Pico is needed.';
+      note = 'Attach the AI-Thinker ESP32-CAM to its ESP32-CAM-MB USB base. In desktop Chrome or Edge, choose Connect ESP32, then Upload. Pair Pico Lab Mouse in iPhone AssistiveTouch. Use Controller to take a photo and move the pointer. AI targeting is optional.';
     } else if (figure === 'arduino-gearmotor') {
       note = 'Double-click the wiring diagram to enlarge it. Mount the driver component-side up with its GND pair in column 27. Power the Adafruit 6092 by USB-C. Its 4.5V terminal feeds both VIN and the diode to Pico VSYS. Leave the LiPo disconnected. With the two motor tabs facing you, connect the left tab to J32 (AOUT1) and the right to J31 (AOUT2). Swapping the wires reverses rotation. Leave the shaft clear for the half-second test.';
     } else if (figure === 'arduino-battery-power') {
@@ -438,7 +439,7 @@
   function download(label, file, originalName) {
     const link = document.createElement('a');
     link.textContent = label;
-    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file);
+    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip)$/i.test(file) ? '?v=esp-control-1' : '');
     if (originalName) link.download = originalName;
     else { link.target = '_blank'; link.rel = 'noopener'; }
     get('downloads').append(link);
@@ -734,9 +735,10 @@
     const showPeriod = !periodControl.hidden && openSheets.has(periodControl);
     const showSimulator = !simulatorControl.hidden && openSheets.has(simulatorControl);
     const showPractice = !practiceControl.hidden && openSheets.has(practiceControl);
-    const hasOtherSheet = file || sweep || showCircuit || showSchematic || showPeriod || showSimulator || showPractice;
+    const showEsp = !espControl.hidden && openSheets.has(espControl);
+    const hasOtherSheet = file || sweep || showCircuit || showSchematic || showPeriod || showSimulator || showPractice || showEsp;
     const guideVisible = openSheets.has(guideControl) || !hasOtherSheet;
-    const visibility = [!!file, guideVisible, showCircuit, !!sweep, showSchematic, showPeriod, showSimulator, showPractice];
+    const visibility = [!!file, guideVisible, showCircuit, !!sweep, showSchematic, showPeriod, showSimulator, showPractice, showEsp];
     const layoutChanged = papers.some((paper, i) => paper.parentElement.hidden === visibility[i]);
     if (layoutChanged) {
       setLayers([...viewButtons.children].filter(control =>
@@ -756,6 +758,8 @@
     periodPane.hidden = !showPeriod;
     simulatorPane.hidden = !showSimulator;
     practicePane.hidden = !showPractice;
+    espPane.hidden = !showEsp;
+    document.body.classList.toggle('practice-only', showPractice && visibility.filter(Boolean).length === 1);
     window.picoPeriod.setSheet(showPeriod, wiring?.label);
     window.picoSimulator.setSheet(showSimulator, wiring?.label);
     if (showCircuit) showCircuitFigure();
@@ -776,7 +780,7 @@
     material.hidden = !file || examples.length < 2;
     displayExample(file);
     displaySweep(sweep);
-    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp'));
+    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=esp-control-1');
     const kit = isKitLesson();
     const manual = manuals[track.value];
     sheet.hidden = kit;
@@ -812,7 +816,8 @@
     const camera = track.value === 'arduino' && nextChapter === 18;
     if (newLesson || nextChapter !== chapter) {
       if (layoutKey !== (camera ? cameraLayout : courseLayout)) restoreLayout(camera);
-      practiceControl.hidden = !camera;
+      if (!camera && !espControl.hidden) window.dispatchEvent(new Event('esp-leave'));
+      espControl.hidden = get('esp-actions').hidden = practiceControl.hidden = !camera;
       document.body.classList.toggle('esp32-lesson', camera);
       chapter = nextChapter;
       lesson.value = String(chapter);
@@ -891,6 +896,13 @@
     if (Number.isInteger(savedPage) && savedPage >= 1 && savedPage <= data.pages) showPage(savedPage, true);
     else selectLesson(track.value === 'arduino' ? 15 : 1);
   }
+  // Bring the live controls forward without overwriting the user's saved layout.
+  window.addEventListener('esp-open', () => {
+    if (espControl.hidden) return;
+    openSheets.clear();
+    openSheets.add(espControl);
+    render();
+  });
   get('files').onclick = () => get('files-panel').showModal();
   guidePrevious.onclick = () => showPage(page - 1);
   guideNext.onclick = () => showPage(page + 1);

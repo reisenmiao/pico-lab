@@ -1,0 +1,208 @@
+// Project_18_Camera_Mouse.ino sends ASCII lines except for the exact number
+// of raw bytes following a JPEG header. The caller owns the port chooser.
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+const hello = /^CAM18 1 (READY|WAIT)$/;
+
+function reconnect(message) {
+  return Object.assign(new Error(message), { reconnect: true });
+}
+
+class Timeout extends Error {}
+class BoardError extends Error {}
+
+async function within(operation, ms) {
+  let timer;
+  try {
+    return await Promise.race([operation, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Timeout()), ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export class CameraSerial {
+  #port;
+  #opening;
+  #closing;
+  #reader;
+  #writer;
+  #reading;
+  #chunk = new Uint8Array();
+  #identified = false;
+  #busy = false;
+  #failed = false;
+
+  constructor(port) {
+    this.#port = port;
+  }
+
+  async open() {
+    if (this.#opening || this.#closing) throw new Error('Choose a new serial connection.');
+    this.#opening = this.#port.open({ baudRate: 460800, bufferSize: 65536 });
+    await this.#opening;
+    try {
+      if (this.#closing) throw reconnect('Connection closed.');
+      // Some USB adapters assert the active-low reset and boot lines on open.
+      try {
+        await this.#port.setSignals?.({dataTerminalReady: false, requestToSend: false});
+      } catch { /* Adapters without modem signals use the physical RST button. */ }
+      if (this.#closing) throw reconnect('Connection closed.');
+      this.#reader = this.#port.readable.getReader();
+      this.#writer = this.#port.writable.getWriter();
+      // Some programmers reset the ESP32 on open. Ignore its boot log and
+      // retry only HELLO. An unprogrammed board is still available for upload.
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        const state = await this.#request('HELLO', attempt);
+        if (state) return state;
+      }
+      return null;
+    } catch (error) {
+      await this.close();
+      throw error;
+    }
+  }
+
+  async status() {
+    return this.#request('HELLO');
+  }
+
+  async snapshot() {
+    return this.#request('SHOT');
+  }
+
+  async move(dx, dy) {
+    if (![dx, dy].every(n => Number.isInteger(n) && Math.abs(n) <= 1200)) {
+      throw new RangeError('Use whole mouse counts from −1200 to 1200.');
+    }
+    await this.#mouse(`MOVE ${dx} ${dy}`);
+  }
+
+  async click() {
+    await this.#mouse('CLICK');
+  }
+
+  async #mouse(command) {
+    if (await this.status() !== 'READY') throw new Error('Pair Pico Lab Mouse in AssistiveTouch first.');
+    await this.#request(command);
+  }
+
+  async #request(command, probe = 0) {
+    if (!this.#writer || this.#closing || this.#failed) throw reconnect('Reconnect the ESP32-CAM.');
+    if (this.#busy) throw new Error('Wait for the current board command to finish.');
+    if (command !== 'HELLO' && !this.#identified) throw new Error('Check the Chapter 18 upload first.');
+    this.#busy = true;
+    try {
+      await within(this.#writer.write(encoder.encode(command + '\n')), 2000);
+      if (probe) {
+        const state = await this.#probe(probe);
+        this.#identified = !!state;
+        return state;
+      }
+      // The longest MOVE takes 200 BLE reports at 20 ms per report.
+      const line = await this.#line(performance.now() + (command === 'HELLO' ? 2000 : 8000));
+      if (line.startsWith('ERR ')) throw new BoardError(line.slice(4));
+      if (command === 'HELLO') {
+        const state = hello.exec(line)?.[1];
+        if (state) {
+          this.#identified = true;
+          return state;
+        }
+      } else if (command === 'SHOT') {
+        return await this.#photo(line);
+      } else if (line === 'OK') return;
+      throw reconnect('Unexpected board reply. Check the phone and reconnect the ESP32-CAM.');
+    } catch (error) {
+      if (error instanceof BoardError) throw error;
+      // Delayed data could otherwise be mistaken for the next command's reply.
+      this.#failed = true;
+      if (error instanceof Timeout) throw reconnect('Serial timeout. Check the phone and reconnect the ESP32-CAM.');
+      if (error?.reconnect) throw error;
+      throw reconnect('USB communication failed. Reconnect the ESP32-CAM.');
+    } finally {
+      this.#busy = false;
+    }
+  }
+
+  async #probe(attempt) {
+    let deadline = performance.now() + 850;
+    let state = null;
+    try {
+      while (true) {
+        const reply = hello.exec(await this.#line(deadline))?.[1];
+        if (!reply) continue;
+        if (attempt === 1) return reply;
+        // Several HELLOs can queue during reset. Drain their replies so
+        // an old READY cannot satisfy the next mouse readiness check.
+        if (!state) deadline = performance.now() + 80;
+        state = reply;
+      }
+    } catch (error) {
+      if (error instanceof Timeout) return state;
+      throw error;
+    }
+  }
+
+  async #fill(deadline) {
+    while (!this.#chunk.length) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) throw new Timeout();
+      // A timeout does not cancel read(). Reuse it across boot probes so
+      // their replies cannot disappear into abandoned reads.
+      this.#reading ??= this.#reader.read();
+      const { done, value } = await within(this.#reading, remaining);
+      this.#reading = null;
+      if (done || this.#closing) throw reconnect('Serial connection closed. Reconnect the ESP32-CAM.');
+      this.#chunk = value;
+    }
+  }
+
+  async #line(deadline) {
+    const bytes = new Uint8Array(128);
+    let length = 0;
+    while (true) {
+      await this.#fill(deadline);
+      const end = this.#chunk.indexOf(10);
+      const part = end < 0 ? this.#chunk : this.#chunk.subarray(0, end);
+      if (length + part.length <= bytes.length) bytes.set(part, length);
+      length += part.length;
+      this.#chunk = this.#chunk.subarray(end < 0 ? part.length : end + 1);
+      if (end >= 0) {
+        if (length > bytes.length) return '';
+        return decoder.decode(bytes.subarray(0, length)).replace(/\r$/, '');
+      }
+    }
+  }
+
+  async #photo(header) {
+    const size = Number(/^JPEG ([0-9]{1,6})$/.exec(header)?.[1]);
+    if (!(size >= 100 && size <= 600000)) throw reconnect('Invalid image header. Reconnect the ESP32-CAM.');
+    const bytes = new Uint8Array(size);
+    const deadline = performance.now() + 16000; // 600 kB takes ~13 s at 460800 baud, 8N1.
+    for (let offset = 0; offset < size;) {
+      await this.#fill(deadline);
+      const part = this.#chunk.subarray(0, size - offset);
+      bytes.set(part, offset);
+      offset += part.length;
+      this.#chunk = this.#chunk.subarray(part.length);
+    }
+    if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[size - 2] !== 0xff || bytes[size - 1] !== 0xd9) {
+      throw reconnect('Damaged JPEG. Reconnect and capture a fresh view.');
+    }
+    return new Blob([bytes], { type: 'image/jpeg' });
+  }
+
+  close() {
+    return this.#closing ??= this.#release();
+  }
+
+  async #release() {
+    if (!this.#opening) return;
+    try { await this.#opening; } catch { return; } // Never close another app's port.
+    try { await this.#reader?.cancel(); } catch { /* Already disconnected. */ }
+    this.#reader?.releaseLock();
+    this.#writer?.releaseLock();
+    try { await this.#port.close(); } catch { /* USB may have been unplugged. */ }
+  }
+}

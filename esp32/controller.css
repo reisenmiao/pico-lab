@@ -1,0 +1,127 @@
+/* Keep the programmer separate from Pico USB controls and the phone targets. */
+#esp-actions {display:flex;align-items:center;gap:.45rem}
+.top #esp-connect {background:var(--lime);border-color:var(--lime);color:var(--ink);font-weight:650}
+#esp-upload {display:flex;align-items:center;gap:6px;font-weight:650}
+#esp-upload svg {width:17px}
+#esp-upload:enabled:hover,.top #esp-connect:enabled:hover {background:white;color:var(--ink)}
+#esp-upload:disabled {opacity:.65}
+.esp32-lesson .compact-course aside {margin-right:420px;width:min(460px,100vw - 600px);min-width:0}
+.esp32-lesson #esp-pane>.esp-paper {
+  inline-size:min(100cqw,1070px);block-size:min(100cqh,820px);aspect-ratio:auto
+}
+#sheet-focus:has(.esp-paper) {width:min(97vw,1320px);height:min(97dvh,1080px)}
+.esp-paper {container:controller / size;grid-template-rows:minmax(0,1fr)}
+#esp-panel {
+  --gap:clamp(12px,2.1cqh,20px);
+  display:flex;flex-direction:column;gap:var(--gap);min-height:0;
+  overflow:auto;scrollbar-width:thin;padding:clamp(16px,2.7cqw,32px);font-size:clamp(.9rem,1.65cqw,1rem)
+}
+#esp-panel :is(h2,h3,p),#esp-dialog h2 {margin:0}
+#esp-panel h2 {font-size:1.55em;line-height:1.12;letter-spacing:-.03em}
+#esp-panel h3 {font-size:1.04em}
+#esp-panel p {font-size:.93em;line-height:1.4;color:#415c59}
+#esp-panel small {margin-bottom:3px;color:#376863}
+.esp-title,.esp-heading,.esp-devices,.esp-tools,.esp-mouse {
+  display:flex;align-items:center;gap:.5em;justify-content:space-between
+}
+.esp-title {flex-wrap:wrap;padding-right:24px}
+.esp-devices {font-size:.86em;font-weight:600;flex-wrap:wrap}
+.esp-devices span {display:flex;gap:.45em;align-items:center;background:#f0f3f1;color:#465c59;padding:.42em .68em;border-radius:6px}
+.esp-devices span::before {content:"";width:.55em;height:.55em;border-radius:50%;background:#879896}
+.esp-devices .online {background:#e5f1eb;color:#086456}
+.esp-devices .online::before {background:#008268}
+#esp-panel :is(button,select),#esp-dialog button {font:600 .94em/1.3 "Segoe UI",sans-serif;padding:.56em .7em}
+#esp-panel #esp-check {font-size:1.3em;padding:.1em .4em}
+#esp-panel #esp-status {padding:.72em 1em;color:#174e46;background:#ebf4ef;border-radius:6px;overflow-wrap:anywhere}
+#esp-panel #esp-status.esp-warning {color:#783909;background:#fff0d9}
+.esp-workspace {flex:1;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(330px,1fr);gap:clamp(16px,3cqw,34px);min-height:345px}
+.esp-camera {
+  border-radius:10px;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;
+  padding:12px;background:#102e31;gap:12px;align-self:start;height:100%
+}
+.esp-frame {
+  position:relative;display:grid;place-items:center;overflow:hidden;border-radius:6px;container-type:size;
+  background:radial-gradient(ellipse at center,#1d4546,transparent 90%),#0b2326;
+  color:#cee3df;box-shadow:inset 0 0 0 1px #ffffff18
+}
+#esp-empty {display:grid;justify-items:center;gap:.45em;text-align:center;padding:1em}
+#esp-empty svg {width:clamp(54px,min(22cqw,24cqh),110px);margin-bottom:1em}
+#esp-empty strong {color:white;font-size:1.17em}
+#esp-hint {font-size:.92em;max-width:34ch;text-wrap:balance}
+#esp-image {position:absolute;width:auto;height:auto;max-height:100%;max-width:100%;touch-action:none;cursor:crosshair}
+.esp-tools button {flex:1;white-space:nowrap;min-width:0}
+#esp-panel .esp-camera button {color:#fff;border-color:#587070;background:#244346}
+#esp-panel #esp-capture {background:var(--lime);color:var(--ink);border-color:var(--lime)}
+.esp-options {min-width:0;display:flex;flex-direction:column;gap:var(--gap);min-height:0;overflow:auto;scrollbar-width:thin;padding:2px 6px 6px 2px}
+.esp-options>* {flex-shrink:0}
+#esp-panel #esp-step {font-weight:500;font-size:.88em;padding:.37em .55em}
+.esp-mouse {gap:1.25em;justify-content:space-around}
+#esp-pad {display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;align-items:center;gap:4px;flex-shrink:0}
+#esp-pad svg {width:1.55em;color:#287265}
+#esp-panel #esp-pad button {font-size:1.24em;width:clamp(38px,6.6cqh,49px);aspect-ratio:1;padding:0;background:#eff5f1;border-color:#c5d6cd}
+#esp-pad button:first-child {grid-column:2}
+#esp-pad button:nth-child(2) {grid-column:1}
+#esp-pad button:last-child {grid-column:2}
+.esp-mouse>div:last-child {flex:1;max-width:210px}
+#esp-panel #esp-click,#esp-panel #esp-move,#esp-panel #esp-find,#esp-accept {
+  background:var(--ink);border-color:var(--ink);color:white
+}
+#esp-panel #esp-click {width:100%;padding:.88em .3em;margin-bottom:.6em}
+#esp-panel button:enabled:hover,#esp-accept:hover {box-shadow:inset 0 0 0 2px #399887}
+#esp-panel button:enabled:active {transform:translateY(1px)}
+.esp-aim,#esp-panel details {border-top:1px solid #d5e0dc;padding-top:var(--gap)}
+.esp-aim,#esp-panel details[open]>*:not(summary) {margin:0}
+.esp-aim {display:grid;gap:.72em}
+#esp-scale {font:.85em Consolas,monospace;color:#007368}
+#esp-panel #esp-mark {background:none;border:none;padding:.2em;color:#007368;font-size:.86em;justify-self:start}
+#esp-panel summary {font-weight:600;cursor:pointer}
+#esp-panel details[open]>*:not(summary) {margin-top:.7em}
+#esp-panel a {color:#08665a}
+#esp-panel input {padding:.54em .7em;width:100%;border:1px solid #b1c6be;border-radius:6px;font:inherit;color:var(--ink)}
+#esp-panel code {font:600 .94em Consolas,monospace}
+#esp-dialog {width:min(92vw,460px);padding:24px;box-shadow:0 12px 64px #0f292b50}
+#esp-dialog h2 {font-size:1.4rem;line-height:1.23}
+#esp-dialog p {overflow-wrap:anywhere}
+#esp-dialog form {justify-content:flex-end;gap:8px;margin-top:1.4rem}
+#esp-dialog progress {accent-color:#087769;width:100%}
+#esp-review {display:block;max-height:42dvh;max-width:100%;margin:1em auto 0}
+@container controller (max-width:720px) {
+  #esp-panel {padding:14px;gap:12px}
+  .esp-title {padding-right:20px}
+  .esp-workspace {display:flex;flex-direction:column;gap:14px;min-height:auto}
+  .esp-camera {height:clamp(220px,70cqw,440px);padding:8px;gap:8px;align-self:stretch}
+  .esp-options {overflow:visible;padding:0 2px}
+  .esp-tools {gap:5px}
+  #esp-panel button {padding-inline:.4em;font-size:.9em}
+  #esp-panel #esp-pad button {width:37px}
+  .esp-mouse {gap:.75em}
+}
+@container controller (max-height:600px) {
+  #esp-panel {--gap:10px;padding-block:12px}
+  #esp-panel h2 {font-size:1.3em}
+  #esp-panel #esp-pad button {width:37px}
+}
+@media (min-width:801px) and (max-width:910px) {
+  .esp32-lesson .compact-course aside {margin-inline:155px 355px;width:calc(100vw - 510px)}
+  .esp32-lesson .top {padding-inline:10px}
+  .esp32-lesson .top button {font-size:.88rem}
+}
+@media (max-width:800px) {
+  .esp32-lesson .compact-course aside {width:auto;margin:0}
+  .esp32-lesson .lesson-view .view-grip {display:none}
+  .esp32-lesson.practice-only #esp-actions {display:none}
+  .esp32-lesson .top {gap:5px}
+  #esp-actions {gap:4px}
+}
+@media (max-width:530px) {
+  .esp32-lesson:not(.practice-only) .brand {display:none}
+  .esp32-lesson:not(.practice-only) .top-actions {flex:1;justify-content:space-between}
+  .esp32-lesson .top-actions button {font-size:.83rem;padding-inline:.5em}
+  #esp-upload svg {display:none}
+  .esp32-lesson .lesson-views {gap:3px}
+  .esp32-lesson .lesson-views .lesson-view button[aria-pressed] {padding-inline:.38em;font-size:.79rem;min-height:32px}
+}
+@media (max-width:360px) {
+  .esp32-lesson .lesson-views .lesson-view button[aria-pressed] {padding-inline:.26em;font-size:.73rem}
+  .esp32-lesson .top-actions button {font-size:.76rem}
+}

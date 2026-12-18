@@ -1,8 +1,31 @@
 # Pico Lab 18 · ESP32-CAM iPhone mouse
 
-Use the OV2640 to photograph your own iPhone screen. A vision model suggests a point in the photo. The desktop app lets you move the iPhone pointer, check the result, then send a single left click. You can practise offline first.
+Use the OV2640 to photograph your own iPhone screen. Choose a target in the photo or ask a vision model for a suggestion. The browser can upload the camera firmware and control the iPhone pointer directly. You can also practise offline with the desktop app.
 
 [Course chapter](https://reisenmiao.github.io/pico-lab/?project=18) · [Practice targets for iPhone](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice)
+
+## Start in your browser
+
+1. With the USB cable unplugged, match the pin labels and seat the AI-Thinker ESP32-CAM with OV2640 on the ESP32-CAM-MB programmer. Plug it into your computer with a USB data cable. Close Serial Monitor and any desktop app using this port.
+2. Open [Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller) on desktop Chrome or Edge. Choose **Connect ESP32** and the programmer's port. If you see **USB ready**, skip the upload.
+3. Back up any existing work on the board. Choose **Upload** and confirm the board. The browser writes and verifies the bundled Chapter 18 firmware, including the bootloader, partition table and application. Use Arduino IDE for edited sketches. Leave USB connected. The controller reopens the port after reset.
+4. If asked to enter upload mode, hold BOOT (IO0), tap RST and release BOOT. After verification, press RST with BOOT released if needed and check with the refresh button in Controller.
+5. On the iPhone, enable **Settings → Accessibility → Touch → AssistiveTouch**, leave **Dwell Control** off and pair **Devices → Bluetooth Devices → Pico Lab Mouse**. See [Apple's pointer guide](https://support.apple.com/en-us/111775). Open the Practice targets on the phone.
+6. Try the arrows and choose **Fine** to make small corrections. Check the real iPhone pointer and confirm **Click once**. For photo targeting, choose **Capture**, rotate until upright, then drag across the screen to crop. Click the grey pointer, choose **Measure** and mark its new position. Select a target in the photo and check the pink ring before choosing **Move to target**.
+7. Use **Disconnect** to release USB. Next time, use **Connect ESP32** to resume. Browser control requires the computer and USB connection. Python is optional for manual control.
+
+## Optional AI for the web controller
+
+Install Python 3.10+ with Tk. From the extracted kit folder, run
+
+```powershell
+py -m pip install -r requirements.txt
+py vision_bridge.py
+```
+
+Provide the OpenAI API key in the terminal or set `OPENAI_API_KEY`. Paste **only the session code** into **Find a target with AI**. The helper uses this computer's loopback interface on port 8775 and accepts the published site and the local course on port 8774. Allow local network access in the browser if prompted. Leave the terminal open while using the helper. It works alongside the controller without opening the USB port.
+
+After measuring, describe a target and choose **Review photo**. Approving the request sends the displayed crop and description through the helper to OpenAI. API charges may apply. Check the proposed target before moving. Stop the helper with Ctrl+C to invalidate its session code. Run `py -B -m unittest -v test_camera_mouse test_vision_bridge` to test with synthetic data.
 
 ## Try the offline exercise
 
@@ -20,7 +43,9 @@ py camera_mouse.py --demo
 
 The demo uses known positions and a simulated mouse. It works offline without an API key or hardware. Run `py -B -m unittest -v test_camera_mouse` to check the protocol and targeting logic with synthetic images.
 
-## Connect the camera and iPhone
+## Alternative setup with Arduino IDE and the desktop app
+
+Choose **Disconnect** in the browser before using the port in Arduino IDE or the desktop app. Skip the Arduino upload if the browser already installed the bundled firmware.
 
 Use an AI-Thinker ESP32-CAM with PSRAM and OV2640, an ESP32-CAM-MB USB programmer, a data cable, a stable camera mount and a computer. The MB board supplies power and serial data. The camera board pairs directly with the phone over Bluetooth Low Energy. Leave the Pico and battery disconnected.
 
@@ -31,7 +56,7 @@ Use an AI-Thinker ESP32-CAM with PSRAM and OV2640, an ESP32-CAM-MB USB programme
 5. On the unlocked iPhone, turn on Bluetooth and go to **Settings → Accessibility → Touch → AssistiveTouch**. Enable AssistiveTouch. Keep **Dwell Control** off to prevent clicks while hovering. Choose **Devices → Bluetooth Devices → Pico Lab Mouse**. See [Apple's pointer setup](https://support.apple.com/en-us/111775).
 6. Open [Practice](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice) on your iPhone. Move the floating AssistiveTouch menu clear of the targets.
 
-## Find a button with the OpenAI API
+## Find a button with the desktop app and OpenAI API
 
 1. Mount the camera directly above the iPhone. Keep the lens parallel to the display and reduce glare. Choose **Capture**. Use **Rotate** until the screen is upright. Drag across the display from just inside its upper left corner to its lower right. **Full frame** clears the crop and calibration.
 2. If the pointer is hidden, nudge it with an arrow. Mark its centre in the photo. Choose **Measure** and mark the new position. The app divides the observed horizontal travel by 36 mouse counts. This estimates movement on both axes. Keep the camera and phone still.
