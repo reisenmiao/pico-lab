@@ -575,16 +575,14 @@ aside {min-height:0;overflow:auto;scrollbar-width:thin}
   #sim-panel #sim-recovery {padding:.25em .5em}
 }
 
-/* Project 18 uses an ESP32 and a host script. Only the Pico lessons can flash UF2s. */
+/* Project 18 uses an ESP32-S3. Only the Pico lessons can flash UF2s. */
 .esp32-lesson :is(#detect,#reset-bootsel,#files-panel .kit-files,#files-panel .device-details) {display:none!important}
 .esp32-lesson .lesson-head {flex-wrap:wrap}
-.esp32-lesson #material {min-width:0;max-width:100%;font-size:.87rem}
 .esp32-lesson .viewer.split {
   overflow:auto;scrollbar-width:thin;
   grid-template-columns:repeat(var(--visible-panes),minmax(min(100%,300px),1fr));
   grid-template-rows:minmax(425px,1fr)
 }
-.sketch-tools #export-source {display:flex;gap:.45em;align-items:center;width:auto;font-size:.88rem;font-weight:600}
 #files-panel a[download="Project_18_Kit.zip"] {
   padding:.65rem .85rem;color:white;background:var(--ink);border-radius:7px;text-decoration:none;font-weight:600
 }

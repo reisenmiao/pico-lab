@@ -81,20 +81,23 @@ sketch, rebuild `simulator/lock.wasm` with `python simulator/build.py`
 and Zig 0.13.0 on PATH. The test checks that Original and R2 continue to
 share program logic.
 
-## Chapter 18 · ESP32-CAM iPhone mouse
+## Chapter 18 · ESP32-S3-CAM iPhone mouse
 
 [Open the chapter](https://reisenmiao.github.io/pico-lab/?project=18) or
 [download the kit](assets/arduino/esp32/Project_18_Kit.zip).
-In desktop Chrome or Edge, open [Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller),
-select your board beside the title and choose **Connect ESP32**. For the
-[ESP32-S3-CAM N16R8](?project=18&board=s3&sheet=circuit), face the lens
+Face the lens of the [ESP32-S3-CAM N16R8](https://reisenmiao.github.io/pico-lab/?project=18&sheet=circuit)
 toward you with USB at the bottom. Connect **TTL on the right below BOOT**
-to the computer and leave OTG empty. For the AI-Thinker use its ESP32-CAM-MB
-base. **Upload** installs the [matching firmware](esp32/README.md) once. Use Arduino IDE with
-ESP32 core 2.0.17 to upload your own edits. Pair Pico Lab Mouse in iPhone
-AssistiveTouch and open the [Practice sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice).
-The browser can capture a photo, aim and send a confirmed click. For optional
-AI targeting, run [the vision helper](assets/arduino/esp32/README.md) on your
+to the computer and leave OTG empty. In desktop Chrome or Edge, open
+[Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller)
+and choose **Connect ESP32**. **Upload** installs the [bundled firmware](esp32/README.md).
+The check mark in **Code** verifies these firmware files on GitHub Pages.
+Use Arduino IDE with ESP32 core 2.0.17 to upload your own edits.
+
+Start **Live video** to position the camera before pairing. Choose **Pause**
+to aim or **Capture** for a full-resolution still. Pair Pico Lab Mouse in
+iPhone AssistiveTouch and open the [Practice sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice).
+Check the pointer on the iPhone before confirming a click. For optional AI
+targeting, run [the vision helper](assets/arduino/esp32/README.md) on your
 computer. The API key stays out of the web page.
 
 Run `node --test esp32/flash.test.mjs esp32/serial.test.mjs` to test the

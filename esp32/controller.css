@@ -1,24 +1,28 @@
 /* Keep the programmer separate from Pico USB controls and the phone targets. */
 #esp-actions {display:flex;align-items:center;gap:.45rem}
-.esp32-lesson .lesson-heading {display:flex;align-items:center;gap:.22rem .8rem;flex-wrap:wrap}
-.esp32-lesson #kicker {flex-basis:100%;margin:0}
-.esp32-lesson.practice-only #esp-board {display:none}
-#esp-board input:disabled {cursor:not-allowed}
 .top #esp-connect {background:var(--lime);border-color:var(--lime);color:var(--ink);font-weight:650}
 #esp-upload {display:flex;align-items:center;gap:6px;font-weight:650}
 #esp-upload svg {width:17px}
 #esp-upload:enabled:hover,.top #esp-connect:enabled:hover {background:white;color:var(--ink)}
 #esp-upload:disabled {opacity:.65}
 .esp32-lesson .compact-course aside {margin-right:420px;width:min(460px,100vw - 600px);min-width:0}
+.esp32-lesson .viewer-pane>.viewer-paper:not(.practice-paper) {--sheet-ratio:calc(210 / 297)}
 .esp32-lesson #esp-pane>.esp-paper {
-  inline-size:min(100cqw,1070px);block-size:min(100cqh,820px);aspect-ratio:auto
+  inline-size:min(100cqw,calc(100cqh * 210 / 297));
+  block-size:auto;aspect-ratio:210 / 297
 }
-#sheet-focus:has(.esp-paper) {width:min(97vw,1320px);height:min(97dvh,1080px)}
+/* Keep the dialog toolbar outside the A4 page. */
+#sheet-focus[open]:has(>.esp-paper) {
+  --bar:53px;
+  --page:min(97vw,calc((97dvh - var(--bar)) * 210 / 297));
+  width:var(--page);height:calc(var(--page) * 297 / 210 + var(--bar));
+  grid-template-rows:var(--bar) minmax(0,1fr)
+}
 .esp-paper {container:controller / size;grid-template-rows:minmax(0,1fr)}
 #esp-panel {
-  --gap:clamp(12px,2.1cqh,20px);
+  --gap:clamp(8px,1.55cqh,20px);
   display:flex;flex-direction:column;gap:var(--gap);min-height:0;
-  overflow:auto;scrollbar-width:thin;padding:clamp(16px,2.7cqw,32px);font-size:clamp(.9rem,1.65cqw,1rem)
+  overflow:auto;scrollbar-width:thin;padding:clamp(12px,3.8cqw,32px);font-size:clamp(.82rem,2.32cqw,1.05rem)
 }
 #esp-panel :is(h2,h3,p),#esp-dialog h2 {margin:0}
 #esp-panel h2 {font-size:1.55em;line-height:1.12;letter-spacing:-.03em}
@@ -38,10 +42,10 @@
 #esp-panel #esp-check {font-size:1.3em;padding:.1em .4em}
 #esp-panel #esp-status {padding:.72em 1em;color:#174e46;background:#ebf4ef;border-radius:6px;overflow-wrap:anywhere}
 #esp-panel #esp-status.esp-warning {color:#783909;background:#fff0d9}
-.esp-workspace {flex:1;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(330px,1fr);gap:clamp(16px,3cqw,34px);min-height:345px}
+.esp-workspace {flex:1;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(38cqh,1fr) auto;gap:var(--gap)}
 .esp-camera {
   border-radius:10px;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;
-  padding:12px;background:#102e31;gap:12px;align-self:start;height:100%
+  padding:clamp(7px,1.6cqw,14px);background:#102e31;gap:clamp(7px,1.6cqw,14px)
 }
 .esp-frame {
   position:relative;display:grid;place-items:center;overflow:hidden;border-radius:6px;container-type:size;
@@ -54,13 +58,16 @@
 #esp-empty strong {color:white;font-size:1.17em}
 #esp-hint {font-size:.92em;max-width:34ch;text-wrap:balance}
 #esp-image {position:absolute;width:auto;height:auto;max-height:100%;max-width:100%;touch-action:none;cursor:crosshair}
+#esp-image.streaming {cursor:default}
+#esp-live-status {position:absolute;z-index:1;top:10px;left:10px;display:flex;align-items:center;gap:7px;background:#102e31e6;color:white;font:600 .85em/1.3 Consolas,monospace;padding:5px 9px;border-radius:5px;pointer-events:none}
+#esp-live-status::before {content:"";width:7px;height:7px;border-radius:50%;background:var(--lime)}
 .esp-tools button {flex:1;white-space:nowrap;min-width:0}
 #esp-panel .esp-camera button {color:#fff;border-color:#587070;background:#244346}
-#esp-panel #esp-capture {background:var(--lime);color:var(--ink);border-color:var(--lime)}
-.esp-options {min-width:0;display:flex;flex-direction:column;gap:var(--gap);min-height:0;overflow:auto;scrollbar-width:thin;padding:2px 6px 6px 2px}
-.esp-options>* {flex-shrink:0}
+#esp-panel #esp-live {background:var(--lime);color:var(--ink);border-color:var(--lime)}
+.esp-options {min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap) calc(1.5 * var(--gap));align-items:start}
+.esp-manual {display:grid;gap:.65em}
 #esp-panel #esp-step {font-weight:500;font-size:.88em;padding:.37em .55em}
-.esp-mouse {gap:1.25em;justify-content:space-around}
+.esp-mouse {gap:.75em}
 #esp-pad {display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;align-items:center;gap:4px;flex-shrink:0}
 #esp-pad svg {width:1.55em;color:#287265}
 #esp-panel #esp-pad button {font-size:1.24em;width:clamp(38px,6.6cqh,49px);aspect-ratio:1;padding:0;background:#eff5f1;border-color:#c5d6cd}
@@ -74,9 +81,10 @@
 #esp-panel #esp-click {width:100%;padding:.88em .3em;margin-bottom:.6em}
 #esp-panel button:enabled:hover,#esp-accept:hover {box-shadow:inset 0 0 0 2px #399887}
 #esp-panel button:enabled:active {transform:translateY(1px)}
-.esp-aim,#esp-panel details {border-top:1px solid #d5e0dc;padding-top:var(--gap)}
+#esp-panel details[open] {grid-column:1/-1}
+#esp-panel details {border-top:1px solid #d5e0dc;padding-top:var(--gap)}
 .esp-aim,#esp-panel details[open]>*:not(summary) {margin:0}
-.esp-aim {display:grid;gap:.72em}
+.esp-aim {display:grid;gap:.72em;min-width:0}
 #esp-scale {font:.85em Consolas,monospace;color:#007368}
 #esp-panel #esp-mark {background:none;border:none;padding:.2em;color:#007368;font-size:.86em;justify-self:start}
 #esp-panel summary {font-weight:600;cursor:pointer}
@@ -90,21 +98,38 @@
 #esp-dialog form {justify-content:flex-end;gap:8px;margin-top:1.4rem}
 #esp-dialog progress {accent-color:#087769;width:100%}
 #esp-review {display:block;max-height:42dvh;max-width:100%;margin:1em auto 0}
-@container controller (max-width:720px) {
-  #esp-panel {padding:14px;gap:12px}
+@container controller (max-width:610px) {
+  #esp-panel {padding:13px;gap:10px}
   .esp-title {padding-right:20px}
-  .esp-workspace {display:flex;flex-direction:column;gap:14px;min-height:auto}
-  .esp-camera {height:clamp(220px,70cqw,440px);padding:8px;gap:8px;align-self:stretch}
-  .esp-options {overflow:visible;padding:0 2px}
+  .esp-title small {font-size:.77em}
+  #esp-panel h2 {font-size:1.32em}
+  .esp-mouse {gap:.55em}
+  .esp-devices span {padding:.37em .45em}
   .esp-tools {gap:5px}
-  #esp-panel button {padding-inline:.4em;font-size:.9em}
-  #esp-panel #esp-pad button {width:37px}
-  .esp-mouse {gap:.75em}
+  #esp-panel button {padding-inline:.28em;font-size:.9em}
+  #esp-panel #esp-pad button {width:clamp(28px,6.6cqw,37px)}
 }
-@container controller (max-height:600px) {
-  #esp-panel {--gap:10px;padding-block:12px}
-  #esp-panel h2 {font-size:1.3em}
-  #esp-panel #esp-pad button {width:37px}
+@container controller (max-width:440px) {
+  #esp-panel {--gap:8px;gap:8px;padding:10px;font-size:12px}
+  .esp-title small {display:none}
+  #esp-panel h2 {font-size:1.16em}
+  .esp-title {padding-right:21px}
+  .esp-mouse {gap:5px}
+  #esp-panel #esp-pad button {width:clamp(23px,6.6cqw,29px)}
+  #esp-panel .esp-camera button {font-size:clamp(10px,3.15cqw,12px);padding-inline:1px}
+  #esp-panel #esp-step {padding:.25em}
+  .esp-aim .esp-tools button {flex:auto}
+  #esp-panel .esp-mouse p {font-size:.85em}
+  #esp-panel #esp-click {padding:.6em 0}
+}
+@container controller (max-width:340px) {
+  .esp-options {grid-template-columns:minmax(0,1fr)}
+  .esp-workspace {grid-template-rows:minmax(180px,1fr) auto}
+  .esp-aim {border-top:1px solid #d5e0dc;padding-top:var(--gap)}
+  #esp-panel #esp-pad button {width:34px}
+}
+@media (max-height:590px) {
+  .esp32-lesson .viewer:not(.split):has(#esp-pane:not([hidden])) {grid-template-rows:minmax(410px,1fr);overflow:auto}
 }
 @media (min-width:801px) and (max-width:910px) {
   .esp32-lesson .compact-course aside {margin-inline:155px 355px;width:calc(100vw - 510px)}

@@ -118,13 +118,31 @@ bool startCamera() {
   return esp_camera_init(&c) == ESP_OK;
 }
 
-void sendPhoto() {
+// FRAME and SHOT each return one JPEG. The host chooses when to request another.
+void sendPhoto(bool preview) {
   if (!cameraReady) {
     Serial.print("ERR Check OV2640 ribbon and PSRAM\n");
     return;
   }
-  // With one buffer, the waiting frame can predate the SHOT command.
+  static framesize_t activeSize = FRAMESIZE_XGA;
+  const framesize_t requested = preview ? FRAMESIZE_QVGA : FRAMESIZE_XGA;
+  // Hold the only buffer while switching modes so it cannot be refilled
+  // during the change. Keep the smaller 320 x 240 mode between previews.
   camera_fb_t* frame = esp_camera_fb_get();
+  if (frame && requested != activeSize) {
+    sensor_t* sensor = esp_camera_sensor_get();
+    if (!sensor || sensor->set_framesize(sensor, requested) != 0 ||
+        sensor->set_quality(sensor, preview ? 20 : 10) != 0) {
+      activeSize = FRAMESIZE_INVALID;  // Retry both settings on the next request.
+      esp_camera_fb_return(frame);
+      Serial.print("ERR Camera mode change failed\n");
+      return;
+    }
+    activeSize = requested;
+    esp_camera_fb_return(frame);
+    frame = esp_camera_fb_get();
+  }
+  // Discard the queued frame or the first frame after changing sensor settings.
   if (frame) {
     esp_camera_fb_return(frame);
     frame = esp_camera_fb_get();
@@ -181,7 +199,11 @@ void command(const char* line) {
     return;
   }
   if (!strcmp(line, "SHOT")) {
-    sendPhoto();
+    sendPhoto(false);
+    return;
+  }
+  if (!strcmp(line, "FRAME")) {
+    sendPhoto(true);
     return;
   }
   bool ok;

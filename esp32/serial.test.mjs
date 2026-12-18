@@ -36,6 +36,35 @@ function quickTimeouts(t) {
   t.mock.method(globalThis, 'setTimeout', fn => schedule(fn, 10));
 }
 
+for (const legacy of [false, true]) {
+  test('live preview, full-size capture and resume ' + (legacy ? 'with earlier firmware' : 'with FRAME'), async t => {
+    const bytes = new Uint8Array(120);
+    bytes.set([255, 216]);
+    bytes.set([255, 217], 118);
+    const {board, commands} = setup(t, (command, send) => {
+      if (command === 'HELLO\n') return send(wait);
+      if (command === 'FRAME\n' && legacy) return send('ERR Bad command\n');
+      send('JPEG 120\n', bytes);
+    });
+    await board.open();
+    assert.equal((await board.preview()).size, 120);
+    assert.equal((await board.snapshot()).size, 120);
+    assert.equal((await board.preview()).size, 120);
+    assert.deepEqual(commands, legacy
+      ? ['HELLO\n', 'FRAME\n', 'SHOT\n', 'SHOT\n', 'SHOT\n']
+      : ['HELLO\n', 'FRAME\n', 'SHOT\n', 'FRAME\n']);
+  });
+}
+
+test('a camera error does not retry as a still photo', async t => {
+  const {board, commands} = setup(t, (command, send) => {
+    send(command === 'HELLO\n' ? ready : 'ERR Capture failed\n');
+  });
+  await board.open();
+  await assert.rejects(board.preview(), /Capture failed/);
+  assert.deepEqual(commands, ['HELLO\n', 'FRAME\n']);
+});
+
 test('boot chatter and fragmented lines, then binary photos while waiting for pairing', async t => {
   let frame;
   const { port, board, commands } = setup(t, (command, send) => {

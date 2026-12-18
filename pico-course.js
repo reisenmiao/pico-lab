@@ -15,15 +15,6 @@
   const simulatorControl = get('simulator-control'), simulatorPane = get('simulator-pane');
   const practiceControl = get('practice-control'), practicePane = get('practice-pane');
   const espControl = get('esp-control'), espPane = get('esp-pane');
-  const espBoard = get('esp-board'), boardKey = 'pico-course:esp32-board';
-  let boardId = 's3';
-  try { if (localStorage.getItem(boardKey) === 'ai-thinker') boardId = 'ai-thinker'; } catch {}
-  espBoard.onchange = event => {
-    if (espBoard.hidden || !event.target.checked || event.target.disabled) return;
-    boardId = event.target.value;
-    try { localStorage.setItem(boardKey, boardId); } catch {}
-    showPage(page, true);
-  };
   const targets = get('practice-targets');
   let hits = 0;
   function showHit(button) {
@@ -224,7 +215,7 @@
   }
   // Figures follow each track's guide, including its setup pinout at index zero.
   const circuits = {
-    arduino: ['pinout', 'arduino-led', 'arduino-button-led', 'arduino-pwm-led', 'arduino-rgb-led', 'arduino-buzzer', 'arduino-analog-input', 'arduino-servo-potentiometer', 'arduino-light-sensor', 'arduino-thermometer', 'arduino-lcd-temperature', 'arduino-intruder-alarm', 'arduino-led-strip', 'arduino-servo-lcd', null, 'arduino-timer-lock', 'arduino-battery-power', 'arduino-gearmotor', 'esp32-camera-mouse'],
+    arduino: ['pinout', 'arduino-led', 'arduino-button-led', 'arduino-pwm-led', 'arduino-rgb-led', 'arduino-buzzer', 'arduino-analog-input', 'arduino-servo-potentiometer', 'arduino-light-sensor', 'arduino-thermometer', 'arduino-lcd-temperature', 'arduino-intruder-alarm', 'arduino-led-strip', 'arduino-servo-lcd', null, 'arduino-timer-lock', 'arduino-battery-power', 'arduino-gearmotor', 'esp32-s3-camera-usb'],
     python: ['pinout', 'pinout', 'arduino-button-led', 'arduino-led', 'arduino-rgb-led', 'arduino-buzzer', 'arduino-analog-input', 'arduino-servo-potentiometer', 'arduino-light-sensor', 'arduino-thermometer', 'arduino-lcd-temperature', 'arduino-intruder-alarm', 'python-led-strip'],
     piper: ['pinout', 'arduino-led', 'piper-button-led', 'piper-tilt-led', 'piper-intruder-alarm', 'arduino-light-sensor', 'piper-servo', 'piper-led-strip']
   };
@@ -306,10 +297,9 @@
       return;
     }
     const figure = circuits[track.value][chapter];
-    const s3 = figure === 'esp32-camera-mouse' && boardId === 's3';
+    const s3 = figure === 'esp32-s3-camera-usb';
     const src = s3 ? 'assets/circuits/esp32-s3-camera-usb.svg'
       : wiring ? timerAsset('assets/circuits/' + wiring.circuit)
-      : figure === 'esp32-camera-mouse' ? 'assets/circuits/esp32-camera-mouse.svg'
       : figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
       : figure === 'arduino-battery-power'
       ? 'assets/circuits/arduino-battery-breadboard.svg?v=voltage'
@@ -322,8 +312,6 @@
       ? 'Photo of the ESP32-S3-CAM N16R8. Lens facing you, USB ports at the bottom. Connect to TTL on the right, under BOOT. Leave OTG on the left empty.'
       : wiring
       ? `${wiring.label} breadboard with Pico USB left. B1–B4 use ${wiring.buttons}. LCD SDA uses ${wiring.sda} and SCL uses ${wiring.scl}. SG90 signal uses ${wiring.servo}.`
-      : figure === 'esp32-camera-mouse'
-      ? 'An OV2640 camera on an AI-Thinker ESP32-CAM faces the iPhone. The ESP32-CAM-MB base connects over USB to the computer. Bluetooth carries mouse input to the iPhone.'
       : figure === 'arduino-gearmotor'
       ? 'Pico H1–H20 and C1–C20. Driver F27–F33 and E27–E33, grounds on the left. GP6 to B32, GP7 to B31, 3V3 to A28, GND to J27. Link A27–A33. Motor to J32 and J31. Charger 4.5V to J55, H55 to I28 (VIN). Diode I55 to I59, band at I59; J59 to J2 (VSYS). Charger minus to J3, I3 to J27.'
       : figure === 'arduino-battery-power'
@@ -334,11 +322,9 @@
     get('circuit-title').textContent = wiring ? 'Timer phone lock · ' + wiring.label + ' wiring' : subject;
     let note = '';
     if (s3) {
-      note = 'Connect the right TTL port below BOOT to your computer with a USB-C data cable. Leave OTG empty. Select ESP32-S3, then Connect ESP32 and Upload. Keep USB connected for Controller. Pair Pico Lab Mouse on your iPhone via AssistiveTouch.';
+      note = 'Connect the right TTL port below BOOT to your computer with a USB-C data cable. Leave OTG empty. Choose Connect ESP32, select the serial port, then choose Upload. Keep USB connected for Controller. Pair Pico Lab Mouse on your iPhone via AssistiveTouch.';
     } else if (wiring) {
       note = 'Use the ' + wiring.label + ' firmware. Open the Pico Controller sheet to set the clock and daily unlock times over USB. While unlocked, double-tap B1 to cycle through Normal, Set time and Period. Hold B1 for 2 seconds to toggle Test. Tap B1 to select a field and B2/B3 to adjust it. B4 saves the clock or starts a lock. While locked, B2 adds time in Normal and B3 puts the LCD to sleep. Press any button to wake it. In Test, tap B4 three times to unlock early.';
-    } else if (figure === 'esp32-camera-mouse') {
-      note = 'Attach the AI-Thinker ESP32-CAM to its ESP32-CAM-MB USB base. In desktop Chrome or Edge, choose Connect ESP32, then Upload. Pair Pico Lab Mouse in iPhone AssistiveTouch. Use Controller to take a photo and move the pointer. AI targeting is optional.';
     } else if (figure === 'arduino-gearmotor') {
       note = 'Double-click the wiring diagram to enlarge it. Mount the driver component-side up with its GND pair in column 27. Power the Adafruit 6092 by USB-C. Its 4.5V terminal feeds both VIN and the diode to Pico VSYS. Leave the LiPo disconnected. With the two motor tabs facing you, connect the left tab to J32 (AOUT1) and the right to J31 (AOUT2). Swapping the wires reverses rotation. Leave the shaft clear for the half-second test.';
     } else if (figure === 'arduino-battery-power') {
@@ -454,7 +440,7 @@
   function download(label, file, originalName) {
     const link = document.createElement('a');
     link.textContent = label;
-    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip)$/i.test(file) ? '?v=esp-s3-1' : '');
+    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip)$/i.test(file) ? '?v=s3-code-2' : '');
     if (originalName) link.download = originalName;
     else { link.target = '_blank'; link.rel = 'noopener'; }
     get('downloads').append(link);
@@ -464,15 +450,6 @@
     const code = get('code'), editor = get('source-editor'), editButton = get('edit-source');
     const blocks = get('blocks');
     let displayedExample, chunks = [], chunk = 0;
-    const exportButton = get('export-source');
-    exportButton.onclick = () => {
-      if (displayedExample?.target !== 'esp32') return;
-      const link = document.createElement('a');
-      link.download = displayedExample.name;
-      link.href = URL.createObjectURL(new Blob([editor.value], {type:'text/plain;charset=utf-8'}));
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
-    };
     function controls(label, first, last) {
       get('position').textContent = label;
       get('prev').disabled = first;
@@ -651,13 +628,9 @@
       showCode();
     }
     function display(file) {
-      // Both Pico build paths require a nonempty dataset.file. The camera
-      // firmware and its Python companion are edited here and run externally.
+      // Keep the Pico compiler and UF2 installer isolated from ESP32-S3 firmware.
       const cameraFile = file?.target === 'esp32';
       const sketch = track.value === 'arduino' && file && !cameraFile ? file.file : '';
-      exportButton.hidden = !cameraFile;
-      get('toggle-console').hidden = cameraFile;
-      if (cameraFile) exportButton.title = 'Download ' + file.name + ' with edits';
       if (activeSketch !== sketch) {
         window.dispatchEvent(new CustomEvent('pico-sketch-changed', { detail: { source: activeSketch } }));
         activeSketch = sketch;
@@ -688,9 +661,12 @@
         }
       }
       get('sketch-tools').hidden = !isCode;
-      get('compile-sketch').hidden = !sketch;
-      get('run-sketch').hidden = !sketch;
-      get('stop-sketch').hidden = !sketch;
+      get('compile-sketch').hidden = get('run-sketch').hidden = get('stop-sketch').hidden = !sketch && !cameraFile;
+      const tools = get('sketch-tools');
+      if (cameraFile !== tools.hasAttribute('data-esp32')) {
+        tools.toggleAttribute('data-esp32', cameraFile);
+        window.dispatchEvent(new Event('esp-code-sheet'));
+      }
       get('last').hidden = !isCode || editing;
       get('compile-sketch').dataset.file = sketch;
       code.hidden = !isCode || editing;
@@ -795,7 +771,7 @@
     material.hidden = !file || examples.length < 2;
     displayExample(file);
     displaySweep(sweep);
-    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=esp-s3-1');
+    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-code-2');
     const kit = isKitLesson();
     const manual = manuals[track.value];
     sheet.hidden = kit;
@@ -832,11 +808,7 @@
     if (newLesson || nextChapter !== chapter) {
       if (layoutKey !== (camera ? cameraLayout : courseLayout)) restoreLayout(camera);
       if (!camera && !espControl.hidden) window.dispatchEvent(new Event('esp-leave'));
-      espBoard.hidden = espControl.hidden = get('esp-actions').hidden = practiceControl.hidden = !camera;
-      if (camera) {
-        for (const input of espBoard.querySelectorAll('input')) input.checked = input.value === boardId;
-        window.dispatchEvent(new Event('esp-board-change'));
-      }
+      espControl.hidden = get('esp-actions').hidden = practiceControl.hidden = !camera;
       document.body.classList.toggle('esp32-lesson', camera);
       chapter = nextChapter;
       lesson.value = String(chapter);
@@ -851,8 +823,7 @@
       }
       updateRunningChapter();
       showWiring();
-      chapterFiles = (data.examples[chapter] || []).filter(file =>
-        (!file.wiring || file.wiring === wiringId) && (!file.board || file.board === boardId));
+      chapterFiles = (data.examples[chapter] || []).filter(file => !file.wiring || file.wiring === wiringId);
       sweepExample = chapterFiles.find(file => file.file === 'Project_7_SG90_Sweep.ino');
       sweepControl.hidden = !sweepExample;
       originalName.hidden = !sweepExample;
@@ -867,7 +838,7 @@
       exampleGrip.setAttribute('aria-label', 'Move ' + exampleButton.textContent.toLowerCase() + ' pane');
     }
     get('downloads').replaceChildren();
-    get('files-title').textContent = camera ? 'Course files · ESP32-CAM' : wiring ? 'Course files · ' + wiring.label : 'Course files';
+    get('files-title').textContent = camera ? 'Course files · ESP32-S3-CAM' : wiring ? 'Course files · ' + wiring.label : 'Course files';
     if (camera) download('Project 18 kit (ZIP)', 'esp32/Project_18_Kit.zip', 'Project_18_Kit.zip');
     const supplement = wiring?.guide ?? data.guides?.[chapter];
     if (supplement) download('Open chapter guide (PDF)', supplement);
@@ -887,8 +858,8 @@
     }
     const files = camera ? chapterFiles : [...chapterFiles, ...data.resources];
     for (const f of files) download(f.name, f.file, wiring ? f.file : f.name);
-    if (camera && boardId === 's3') download('USB port photo (PNG)', '../circuits/ESP32-S3-USB.png', 'ESP32-S3-USB.png');
-    else if (camera) download('Camera circuit (SVG)', '../circuits/esp32-camera-mouse.svg', 'esp32-camera-mouse.svg');
+    if (camera) download('USB port photo (PNG)', '../circuits/ESP32-S3-USB.png', 'ESP32-S3-USB.png');
+    if (camera) download('camera_mouse.py', 'esp32/camera_mouse.py', 'camera_mouse.py');
     for (const file of data.firmware?.[chapter] || []) {
       if (wiring && !chapterFiles.some(f => f.file.replace(/\.ino$/, '.uf2') === file)) continue;
       download(wiring ? 'Download ' + wiring.label + ' firmware (UF2)' : 'Download starter sketch (UF2)', file, file);
@@ -903,7 +874,7 @@
     data = window.picoCatalog[track.value];
     base = 'assets/' + track.value + '/';
     labels = ['Introduction & setup', ...(track.value === 'piper' ? piper : names)];
-    if (track.value === 'arduino') labels.push('Servo angle on the LCD', null, 'Timer phone lock', 'Power the Pico from a battery', 'Run a DC gearmotor', 'ESP32-CAM iPhone mouse');
+    if (track.value === 'arduino') labels.push('Servo angle on the LCD', null, 'Timer phone lock', 'Power the Pico from a battery', 'Run a DC gearmotor', 'ESP32-S3-CAM iPhone mouse');
     nav.replaceChildren(); lesson.replaceChildren();
     labels.forEach((name,i) => {
       if (name === null) return;
@@ -924,7 +895,30 @@
     openSheets.add(espControl);
     render();
   });
-  get('files').onclick = () => get('files-panel').showModal();
+  get('files').onclick = () => {
+    if (!espControl.hidden) {
+      // Keep saved edits downloadable, including earlier Python companion drafts.
+      const downloads = get('downloads');
+      downloads.querySelectorAll('[data-draft]').forEach(link => link.remove());
+      for (const file of [chapterFiles[0], {file:'esp32/camera_mouse.py', name:'camera_mouse.py'}]) {
+        let draft;
+        if (file === chapterFiles[0] && !examplePane.hidden) {
+          const value = get('source-editor').value;
+          if (value !== file.code.replace(/\r\n?/g, '\n')) draft = value;
+        } else {
+          try { draft = localStorage.getItem('pico-course:draft:arduino/' + file.file) ?? undefined; } catch {}
+        }
+        if (draft === undefined) continue;
+        const link = document.createElement('a');
+        link.dataset.draft = '';
+        link.textContent = 'Download edits to ' + file.name;
+        link.download = file.name;
+        link.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(draft);
+        downloads.append(link);
+      }
+    }
+    get('files-panel').showModal();
+  };
   guidePrevious.onclick = () => showPage(page - 1);
   guideNext.onclick = () => showPage(page + 1);
   for (const control of viewControls) {
@@ -1047,11 +1041,7 @@
       openSheets.add(exampleControl);
       url.searchParams.delete('sheet');
     } else if (project === '18') {
-      if (['ai-thinker', 's3'].includes(previousBoard)) {
-        boardId = previousBoard;
-        try { localStorage.setItem(boardKey, boardId); } catch {}
-        url.searchParams.delete('board');
-      }
+      url.searchParams.delete('board');
       const names = (url.searchParams.get('sheet') || '').split(',');
       cameraRequest = names.every(name => Object.hasOwn(cameraViews, name))
         ? names.map(name => cameraViews[name]) : defaultCameraViews();

@@ -1,27 +1,36 @@
-# Chapter 18 upload assets
+# Chapter 18 firmware for ESP32-S3-CAM N16R8
 
-Choose the board that matches the module and camera wiring. Both builds
-use an OV2640. The bootloader cannot identify the camera pinout.
+Chapter 18 supports only the **ESP32-S3-CAM N16R8** with an OV2640 camera
+and ESP32-S3-EYE camera wiring. Check the module marking and pinout before
+uploading. The bootloader cannot identify the camera wiring. Connect the
+USB-C socket marked **TTL** (CH340, UART0) and leave OTG unplugged.
 
-| Board | USB connection | Uploader argument | Image directory |
-| --- | --- | --- | --- |
-| ESP32-S3-CAM N16R8 with ESP32-S3-EYE camera pinout | USB-C marked **TTL** (CH340, UART0). Leave OTG unplugged. | `'s3'` | `firmware/s3/` |
-| AI Thinker ESP32-CAM with PSRAM | ESP32-CAM-MB programmer | `'ai-thinker'` | `firmware/` |
+## Check and upload
 
-`flash(port, progress, board)` takes a selected, closed Web Serial port.
-Omitting the board argument keeps the original AI Thinker behavior.
-The uploader checks all four precompiled files before opening the port and
-releases it after the transfer so the controller can reconnect at 460800 baud.
-Edits to the sketch require a rebuild.
+`verifyFirmware(progress)` checks the SHA-256 digest of each of the four
+bundled files in `firmware/s3/` without accessing a serial port.
+`flash(port, progress)` checks the same files before opening the selected,
+closed Web Serial port. It releases the port after the transfer so the
+controller can reconnect at 460800 baud. Both functions report progress
+through an optional `(percent, detail)` callback.
+
+For an edited sketch, pass the local compiler's response to
+`verifyFirmware(progress, app)` and `flash(port, progress, 's3', app)`.
+The response from `/api/esp32/compile` contains the base64 application
+in `app`, lowercase hexadecimal `sha256` and `md5` digests, and a build log.
+The uploader checks the application header, S3 chip ID, application
+descriptor, 3 MiB size limit and SHA-256 digest before opening the port.
+Only the application at `0x10000` comes from this build. The three startup
+images still come from `firmware/s3/`. An invalid build stops the upload.
 
 The uploader checks the chip and its security settings before loading a
 RAM stub. It stops on flash encryption, secure boot or S3 secure download
 mode. For the [S3 N16R8](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf)
 it checks the [ROM chip ID](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/advanced-topics/serial-protocol.html),
 the [8 MB embedded PSRAM code](https://github.com/espressif/esptool/blob/master/esptool/targets/esp32s3.py)
-and 16 MB of flash. The original ESP32 needs two cores, Bluetooth and at
-least 4 MB of flash. Both sketches check PSRAM and camera initialization
-at startup. Use Capture after reconnecting to verify the camera works.
+and 16 MB of flash before writing. The bundled sketch checks PSRAM and
+camera initialization at startup. Use Capture after reconnecting to
+verify that the camera works.
 
 The upload replaces the bootloader, partition table, OTA selection data and
 application. Back up anything needed on the board first. The uploader does
@@ -29,16 +38,12 @@ not request a whole-chip erase. If automatic reset fails, hold BOOT (IO0),
 tap RST, then release BOOT while the uploader waits. Press RST with BOOT
 released if the camera does not start after verification.
 
-## Rebuild
+## Rebuild the bundled firmware
 
 Use Espressif's [Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/tree/2.0.17).
-Place each sketch in its own directory named after the file without the
-`.ino` extension. Compile the target you need.
-
-### ESP32-S3-CAM N16R8
-
-[S3 source](../assets/arduino/esp32/Project_18_S3_Camera_Mouse.ino)
-SHA-256 `5bb6555e6bd9afa5c147a2ecedbca197c494b6d548c7775290700819f4945c73`.
+Place the [source sketch](../assets/arduino/esp32/Project_18_S3_Camera_Mouse.ino)
+in a directory named `Project_18_S3_Camera_Mouse`. Its SHA-256 digest is
+`1274f7f7674d07510c2ccba7bf249c976b05ef9291c6014bb808bcda86337eae`.
 Select ESP32S3 Dev Module, 16 MB flash, QIO at 80 MHz, OPI PSRAM and the
 16 MB partition scheme with a 3 MB application and 9.9 MB FATFS.
 Disable USB CDC On Boot to keep serial communication on the TTL port.
@@ -47,39 +52,27 @@ Disable USB CDC On Boot to keep serial communication on the TTL port.
 arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,CDCOnBoot=default,UploadMode=default,DebugLevel=none --build-path out-s3 Project_18_S3_Camera_Mouse
 ```
 
-### AI Thinker ESP32-CAM
-
-[AI Thinker source](../assets/arduino/esp32/Project_18_Camera_Mouse.ino)
-SHA-256 `05ac71cb6741a699e9b587f62ad8a65e01b9524609cbfd55ef4b27d1720ab62b`.
-Use the default AI Thinker ESP32-CAM settings, including the Huge APP
-partition scheme and PSRAM.
-
-```sh
-arduino-cli compile --fqbn esp32:esp32:esp32cam --build-path out Project_18_Camera_Mouse
-```
-
 ### Update the bundled images
 
-The bundled builds used a staging sketch named `sketch.ino` and GCC's
+The bundled build used a staging sketch named `sketch.ino` and GCC's
 `-ffile-prefix-map` for C and C++ to omit local build paths. Timestamps
 and build paths can change the binary digest between builds.
 
-Copy the files to the image directory for the chosen board. Use the
-corresponding build directory (`out-s3` or `out`) for the compiled images.
+Copy the following files into `firmware/s3/`.
 
-| S3 offset | AI Thinker offset | File | Source |
-| --- | --- | --- | --- |
-| 0x0000 | 0x1000 | bootloader.bin | `*.ino.bootloader.bin` |
-| 0x8000 | 0x8000 | partitions.bin | `*.ino.partitions.bin` |
-| 0xe000 | 0xe000 | boot_app0.bin | Arduino-ESP32 `tools/partitions/boot_app0.bin` |
-| 0x10000 | 0x10000 | camera-mouse.bin | `*.ino.bin` |
+| Offset | File | Source |
+| --- | --- | --- |
+| 0x0000 | bootloader.bin | `out-s3/*.ino.bootloader.bin` |
+| 0x8000 | partitions.bin | `out-s3/*.ino.partitions.bin` |
+| 0xe000 | boot_app0.bin | Arduino-ESP32 `tools/partitions/boot_app0.bin` |
+| 0x10000 | camera-mouse.bin | `out-s3/*.ino.bin` |
 
 Keep the four files separate. After rebuilding, update the SHA-256
 and MD5 values for each changed file in `flash.js` and the source digest
 above. The browser uses SHA-256 to validate downloads and compares the
-ESP32 stub's MD5 response against each expected image after writing.
+ESP32-S3 stub's MD5 response against each expected image after writing.
 Run `node --test pico-course/esp32/flash.test.mjs` from the repository root
-to test both image sets with simulated serial ports. A physical board is
+to test bundled and locally compiled uploads with simulated ports. A physical board is
 still needed to verify USB reset, camera wiring and Bluetooth pairing.
 
 ## Third-party software

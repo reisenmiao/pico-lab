@@ -1,19 +1,33 @@
 // node --test pico-course/esp32/flash.test.mjs
 // Exercise the real esptool-js library with local files and a simulated
-// ESP32 ROM and stub. No browser, device, network or npm install required.
+// ESP32-S3 ROM and stub. No browser, device, network or npm install required.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { inflateSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { flash } from './flash.js';
+import { flash, verifyFirmware } from './flash.js';
 
-function localFiles(t, corrupt = false) {
+const files = ['bootloader.bin', 'partitions.bin', 'boot_app0.bin', 'camera-mouse.bin'];
+const asset = file => new URL('./firmware/s3/' + file, import.meta.url);
+
+function localFiles(t, corrupt) {
+  const requests = [];
   t.mock.method(globalThis, 'fetch', async url => {
+    requests.push(url.pathname);
     const data = await readFile(url);
-    if (corrupt && url.pathname.endsWith('camera-mouse.bin')) data[0] ^= 0x80;
+    if (corrupt && url.pathname === asset(corrupt).pathname) data[0] ^= 0x80;
     return new Response(data);
   });
+  return requests;
+}
+
+function localBuild(data) {
+  return {
+    app: data.toString('base64'),
+    md5: createHash('md5').update(data).digest('hex'),
+    sha256: createHash('sha256').update(data).digest('hex')
+  };
 }
 
 function frame(data) {
@@ -43,8 +57,6 @@ class FakePort {
   written = [];
   control = [];
   stubRegions = [];
-
-  constructor(s3 = false) { this.s3 = s3; }
 
   getInfo() { return { usbVendorId: 0x1a86, usbProductId: 0x7523 }; }
 
@@ -87,7 +99,7 @@ class FakePort {
         for (let i = 0; i < 8; i++) this.reply(op, 1);
         return;
       case 0x14: { // The original ESP32 lacks GET_SECURITY_INFO.
-        if (!this.s3) return this.reply(0, 0, [], 5);
+        if (this.classic) return this.reply(0, 0, [], 5);
         const info = Buffer.alloc(this.shortInfo ? 12 : 20);
         info.writeUInt32LE(this.flags ?? 0);
         info[4] = this.flashCryptCnt ?? 0;
@@ -99,29 +111,21 @@ class FakePort {
       }
       case 0x0a: {
         const address = data.readUInt32LE(8);
-        const registers = this.s3 ? {
-          0x40001000: 9,
+        const registers = {
+          0x40001000: this.classic ? 0x00f01d83 : 9,
           0x60007054: ((this.psram ?? 1) & 3) << 3 | (1 << 7),
           0x60007058: (this.psram & 4) << 17,
           0x60002058: this.flashId ?? 0x1840ef
-        } : {
-          0x40001000: this.magic ?? 0x00f01d83,
-          0x3ff5a000: this.crypto,
-          0x3ff5a00c: this.config,
-          0x3ff5a018: this.secure,
-          0x3ff42080: this.flashId ?? 0x1640ef
         };
-        if (this.s3) assert.ok(address >= 0x40000000, 'S3 must not use original ESP32 eFuse registers');
+        assert.ok(address >= 0x40000000, 'S3 must not use original ESP32 eFuse registers');
         return this.reply(op, registers[address] ?? 0);
       }
       case 0x05: // RAM stub text and data
         this.stubRegions.push(data.readUInt32LE(20));
         break;
       case 0x06: // Start RAM stub.
-        if (this.s3) {
-          assert.deepEqual(this.stubRegions, [0x40378000, 0x3fcb2dc0]);
-          assert.equal(data.readUInt32LE(12), 0x40379524);
-        }
+        assert.deepEqual(this.stubRegions, [0x40378000, 0x3fcb2dc0]);
+        assert.equal(data.readUInt32LE(12), 0x40379524);
         this.reply(op);
         this.controller.enqueue(frame(Buffer.from('OHAI')));
         return;
@@ -166,24 +170,32 @@ class FakePort {
   }
 }
 
-for (const [board, manual] of [[undefined, false], ['ai-thinker', true], ['s3', false], ['s3', true]]) {
-  const s3 = board === 's3';
-  test(`${board ?? 'default'} writes and verifies all regions with ${manual ? 'manual' : 'automatic'} reset`, async t => {
+test('Check verifies all four S3 assets with no serial device', async t => {
+  const requests = localFiles(t);
+  const status = [];
+  assert.equal(await verifyFirmware((pct, msg) => status.push([pct, msg])), undefined);
+  assert.deepEqual(requests, files.map(file => asset(file).pathname));
+  assert.equal(status[0][0], 0);
+  assert.equal(status.at(-1)[0], 100);
+  assert.match(status.at(-1)[1], /SHA-256/);
+});
+
+for (const manual of [false, true]) {
+  test(`S3 writes and verifies all regions with ${manual ? 'manual' : 'automatic'} reset`, async t => {
     localFiles(t);
-    const port = new FakePort(s3);
+    const port = new FakePort();
     port.manual = manual;
     const status = [];
-    await flash(port, (pct, msg) => status.push([pct, msg]), board);
+    await flash(port, (pct, msg) => status.push([pct, msg]));
     assert.equal(status[0][0], 0);
     assert.equal(status.at(-1)[0], 100);
     assert.ok(status.every(([p], i) => p >= (status[i - 1]?.[0] ?? 0)));
     assert.equal(port.calls.filter(c => c === 0x13).length, 4);
-    assert.deepEqual(port.written.map(([address]) => address), [s3 ? 0 : 0x1000, 0x8000, 0xe000, 0x10000]);
-    for (const [i, file] of ['bootloader', 'partitions', 'boot_app0', 'camera-mouse'].entries()) {
-      const base = s3 ? './firmware/s3/' : './firmware/';
-      const data = await readFile(new URL(base + file + '.bin', import.meta.url));
+    assert.deepEqual(port.written.map(([address]) => address), [0, 0x8000, 0xe000, 0x10000]);
+    for (const [i, file] of files.entries()) {
+      const data = await readFile(asset(file));
       assert.ok(data.equals(port.written[i][1]));
-      if (i === 0 || i === 3) assert.equal(data.readUInt16LE(12), s3 ? 9 : 0, 'correct image chip ID');
+      if (i === 0 || i === 3) assert.equal(data.readUInt16LE(12), 9, 'correct image chip ID');
     }
     if (manual) {
       assert.ok(status.some(([, s]) => s.includes('Hold BOOT')));
@@ -198,62 +210,120 @@ for (const [board, manual] of [[undefined, false], ['ai-thinker', true], ['s3', 
   });
 }
 
-for (const board of ['ai-thinker', 's3']) {
-  test(`${board} corrupt final asset stops the upload before opening the port`, async t => {
-    localFiles(t, true);
-    const port = new FakePort(board === 's3');
-    await assert.rejects(flash(port, undefined, board), /integrity/);
+for (const file of files) {
+  test(`Check and Upload both reject corrupt ${file} before opening the port`, async t => {
+    localFiles(t, file);
+    const port = new FakePort();
+    const expected = new RegExp('integrity check failed for s3/' + file);
+    await assert.rejects(verifyFirmware(), expected);
+    await assert.rejects(flash(port), expected);
     assert.equal(port.opened.length, 0);
   });
 }
 
-test('reject an unknown board or S3 native USB connection before opening the port', async () => {
-  const port = new FakePort(true);
-  await assert.rejects(flash(port, undefined, 'unknown'), /supported camera board/);
-  port.getInfo = () => ({ usbVendorId: 0x303a, usbProductId: 0x1001 });
-  await assert.rejects(flash(port, undefined, 's3'), /TTL/);
+test('Check reports a missing firmware file', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 404 }));
+  await assert.rejects(verifyFirmware(), /HTTP 404/);
+});
+
+test('a local build replaces only the app and verifies all four flash regions', async t => {
+  const requests = localFiles(t);
+  const data = await readFile(asset('camera-mouse.bin'));
+  data[256] ^= 1; // Distinguish the simulated local build from the bundled bytes.
+  const app = { ...localBuild(data), address: 0, log: 'Compiled' };
+  const startup = files.slice(0, 3).map(file => asset(file).pathname);
+  await verifyFirmware(undefined, app);
+  assert.deepEqual(requests, startup);
+  const port = new FakePort();
+  await flash(port, undefined, 's3', app);
+  assert.deepEqual(requests, startup.concat(startup));
+  assert.deepEqual(port.written.map(([address]) => address), [0, 0x8000, 0xe000, 0x10000]);
+  assert.equal(port.calls.filter(c => c === 0x13).length, 4);
+  for (const [i, file] of files.slice(0, 3).entries()) {
+    assert.ok((await readFile(asset(file))).equals(port.written[i][1]));
+  }
+  assert.ok(data.equals(port.written[3][1]));
+  await port.checkReleased();
+});
+
+test('Check and Upload reject invalid local builds without opening the port', async t => {
+  localFiles(t);
+  const port = new FakePort();
+  const data = (await readFile(asset('camera-mouse.bin'))).subarray(0, 64);
+  const valid = localBuild(data);
+  for (const [app, expected] of [
+    [null, /Invalid local build/],
+    [{}, /Invalid local build/],
+    [{ ...valid, md5: 'abc' }, /Invalid local build/],
+    [{ ...valid, sha256: 'z'.repeat(64) }, /Invalid local build/],
+    [{ ...valid, app: '!!!!' }, /base64/],
+    [{ ...valid, app: valid.app + '\n' }, /base64/],
+    [{ ...valid, app: 'A'.repeat(4 * 1024 * 1024 + 4) }, /3 MiB/],
+    [localBuild(data.subarray(0, 16)), /ESP32-S3 application/],
+    [localBuild(await readFile(asset('bootloader.bin'))), /ESP32-S3 application/],
+    [localBuild(Buffer.from(data.with(0, 0))), /ESP32-S3 application/],
+    [localBuild(Buffer.from(data.with(12, 0))), /ESP32-S3 application/],
+    [localBuild(Buffer.from(data.with(13, 1))), /ESP32-S3 application/],
+    [{ ...valid, sha256: '0'.repeat(64) }, /integrity check failed for compiled sketch/]
+  ]) {
+    await assert.rejects(verifyFirmware(undefined, app), expected);
+    await assert.rejects(flash(port, undefined, 's3', app), expected);
+  }
   assert.equal(port.opened.length, 0);
 });
 
-for (const [board, fault, expected] of [
-  ['ai-thinker', {}, /Detected ESP32-S3/],
-  ['s3', { s3: false }, /Detected ESP32\./],
-  ['s3', { chipId: 5 }, /Detected ESP32-C3/],
-  ['s3', { shortInfo: true }, /chip ID/],
-  ['s3', { flashCryptCnt: 1 }, /encryption/],
-  ['s3', { flags: 1 }, /secure boot/],
-  ['s3', { flags: 4 }, /secure download/],
-  ['s3', { psram: 0 }, /8 MB/],
-  ['s3', { psram: 2 }, /8 MB/],
-  ['s3', { psram: 5 }, /8 MB/]
+test('a local build with a mismatched readback MD5 stops after writing the app', async t => {
+  localFiles(t);
+  const port = new FakePort();
+  const app = localBuild(await readFile(asset('camera-mouse.bin')));
+  app.md5 = '0'.repeat(32);
+  await assert.rejects(flash(port, undefined, 's3', app), /verification failed for compiled sketch/);
+  assert.equal(port.written.length, 4);
+  await port.checkReleased();
+});
+
+test('reject stale board choices, Pico and S3 native USB before opening the port', async () => {
+  const port = new FakePort();
+  await assert.rejects(flash(port, undefined, 'ai-thinker'), /only the ESP32-S3/);
+  await assert.rejects(flash(port, undefined, 'unknown'), /only the ESP32-S3/);
+  port.getInfo = () => ({ usbVendorId: 0x2e8a });
+  await assert.rejects(flash(port), /Pico/);
+  port.getInfo = () => ({ usbVendorId: 0x303a, usbProductId: 0x1001 });
+  await assert.rejects(flash(port), /TTL/);
+  assert.equal(port.opened.length, 0);
+});
+
+for (const [fault, expected] of [
+  [{ classic: true }, /Detected ESP32\./],
+  [{ chipId: 5 }, /Detected ESP32-C3/],
+  [{ shortInfo: true }, /chip ID/],
+  [{ flashCryptCnt: 1 }, /encryption/],
+  [{ flags: 1 }, /secure boot/],
+  [{ flags: 4 }, /secure download/],
+  [{ psram: 0 }, /8 MB/],
+  [{ psram: 2 }, /8 MB/],
+  [{ psram: 5 }, /8 MB/]
 ]) {
-  test(`${board} stops before loading any RAM stub on ${expected.source} ${JSON.stringify(fault)}`, async t => {
+  test(`S3 stops before loading any RAM stub on ${expected.source} ${JSON.stringify(fault)}`, async t => {
     localFiles(t);
-    const port = Object.assign(new FakePort(true), fault);
-    await assert.rejects(flash(port, undefined, board), expected);
+    const port = Object.assign(new FakePort(), fault);
+    await assert.rejects(flash(port), expected);
     assert.ok(!port.calls.includes(0x05) && !port.calls.includes(0x10));
     await port.checkReleased();
   });
 }
 
 for (const [fault, expected] of [
-  [{ magic: 9 }, /ESP32-S3/],
-  [{ crypto: 0x100000 }, /encryption/],
-  [{ secure: 0x10 }, /secure boot/],
-  [{ config: 2 }, /Bluetooth/],
-  [{ config: 1 }, /dual-core/],
-  [{ flashId: 0x1540ef }, /4 MB/],
+  [{ flashId: 0x1740ef }, /16 MB/],
+  [{ flashId: 0x1940ef }, /16 MB/],
+  [{ flashId: 0xffffff }, /16 MB/],
   [{ badMD5: true }, /verification failed/],
-  [{ fail: 0x11 }, /interrupted write/],
-  [{ s3: true, flashId: 0x1740ef }, /16 MB/],
-  [{ s3: true, flashId: 0xffffff }, /16 MB/],
-  [{ s3: true, badMD5: true }, /verification failed/],
-  [{ s3: true, fail: 0x11 }, /interrupted write/]
+  [{ fail: 0x11 }, /interrupted write/]
 ]) {
-  test(`${fault.s3 ? 'S3' : 'ESP32'} releases the port on ${expected.source} ${JSON.stringify(fault)}`, async t => {
+  test(`S3 releases the port on ${expected.source} ${JSON.stringify(fault)}`, async t => {
     localFiles(t);
     const port = Object.assign(new FakePort(), fault);
-    await assert.rejects(flash(port, undefined, fault.s3 ? 's3' : 'ai-thinker'), expected);
+    await assert.rejects(flash(port), expected);
     assert.equal(port.written.length, fault.badMD5 ? 1 : 0);
     if (!fault.badMD5 && !fault.fail) assert.ok(!port.calls.includes(0x10));
     await port.checkReleased();

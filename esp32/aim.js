@@ -68,7 +68,8 @@ export class Aim {
     const ctx = photo.getContext('2d');
     ctx.translate(w/2 - x, h/2 - y);
     ctx.rotate(turns * Math.PI/2);
-    ctx.drawImage(full, -512, -384);
+    // Keep the preview and full-resolution captures in one coordinate system.
+    ctx.drawImage(full, -512, -384, 1024, 768);
     this.draw();
   }
 

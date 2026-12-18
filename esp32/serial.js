@@ -1,4 +1,4 @@
-// Project_18_Camera_Mouse.ino sends ASCII lines except for the exact number
+// Project_18_S3_Camera_Mouse.ino sends ASCII lines except for the exact number
 // of raw bytes following a JPEG header. The caller owns the port chooser.
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -33,9 +33,12 @@ export class CameraSerial {
   #identified = false;
   #busy = false;
   #failed = false;
+  #log;
+  #legacy = false;
 
-  constructor(port) {
+  constructor(port, log = () => {}) {
     this.#port = port;
+    this.#log = log;
   }
 
   async open() {
@@ -72,6 +75,18 @@ export class CameraSerial {
     return this.#request('SHOT');
   }
 
+  async preview() {
+    if (!this.#legacy) {
+      try { return await this.#request('FRAME'); }
+      catch (error) {
+        // The first Chapter 18 firmware only supports full-size stills.
+        if (!(error instanceof BoardError && error.message === 'Bad command')) throw error;
+        this.#legacy = true;
+      }
+    }
+    return this.snapshot();
+  }
+
   async move(dx, dy) {
     if (![dx, dy].every(n => Number.isInteger(n) && Math.abs(n) <= 1200)) {
       throw new RangeError('Use whole mouse counts from −1200 to 1200.');
@@ -94,6 +109,7 @@ export class CameraSerial {
     if (command !== 'HELLO' && !this.#identified) throw new Error('Check the Chapter 18 upload first.');
     this.#busy = true;
     try {
+      if (command !== 'FRAME') this.#log('> ' + command);
       await within(this.#writer.write(encoder.encode(command + '\n')), 2000);
       if (probe) {
         const state = await this.#probe(probe);
@@ -102,6 +118,7 @@ export class CameraSerial {
       }
       // The longest MOVE takes 200 BLE reports at 20 ms per report.
       const line = await this.#line(performance.now() + (command === 'HELLO' ? 2000 : 8000));
+      if (command !== 'FRAME') this.#log('< ' + line);
       if (line.startsWith('ERR ')) throw new BoardError(line.slice(4));
       if (command === 'HELLO') {
         const state = hello.exec(line)?.[1];
@@ -109,7 +126,7 @@ export class CameraSerial {
           this.#identified = true;
           return state;
         }
-      } else if (command === 'SHOT') {
+      } else if (command === 'SHOT' || command === 'FRAME') {
         return await this.#photo(line);
       } else if (line === 'OK') return;
       throw reconnect('Unexpected board reply. Check the phone and reconnect the ESP32-CAM.');
@@ -132,6 +149,7 @@ export class CameraSerial {
       while (true) {
         const reply = hello.exec(await this.#line(deadline))?.[1];
         if (!reply) continue;
+        this.#log('< CAM18 1 ' + reply);
         if (attempt === 1) return reply;
         // Several HELLOs can queue during reset. Drain their replies so
         // an old READY cannot satisfy the next mouse readiness check.

@@ -27,7 +27,7 @@
     choose.textContent = selected ? 'Change serial port' : 'Connect serial port';
     reset.hidden = reset.disabled = !canRestart();
     for (const stop of document.querySelectorAll('[data-action="stop"]')) {
-      stop.disabled = reset.disabled || get('run-sketch').disabled;
+      if (!stop.closest('[data-esp32]')) stop.disabled = reset.disabled || get('run-sketch').disabled;
     }
     const message = bootsel || transitioning ? '' : notice ||
       (!serial ? 'Open the course in Edge or Chrome to connect a serial port.' : '');
