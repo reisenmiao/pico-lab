@@ -5,12 +5,12 @@
 <title>Raspberry Pi Pico Starter Kit | Course</title>
 <link rel="stylesheet" href="pico-course.css?v=s3-otg-1">
 <link rel="stylesheet" href="esp32/controller.css?v=s3-otg-1">
-<script type="module" src="esp32/controller.js?v=s3-reload-1"></script>
-<script defer src="pico-catalog.js?v=s3-otg-1"></script>
+<script type="module" src="esp32/controller.js?v=s3-burst-1"></script>
+<script defer src="pico-catalog.js?v=s3-burst-1"></script>
 <script defer src="pico-period.js?v=period-clock-5"></script>
 <script defer src="sim-lcd.js?v=course-layout-3"></script>
 <script defer src="pico-simulator.js?v=period-clock-5"></script>
-<script defer src="pico-course.js?v=s3-otg-1"></script>
+<script defer src="pico-course.js?v=s3-burst-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -386,7 +386,7 @@
             </div>
             <details id="esp-ai">
               <summary>Find a target with AI</summary>
-              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-otg-1" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
+              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-burst-1" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
               <input id="esp-pair" type="password" maxlength="16" placeholder="Session code" aria-label="Vision session code" autocomplete="off" spellcheck="false">
               <input id="esp-label" type="text" maxlength="240" aria-label="Describe the target" placeholder="The gold Star button" autocomplete="off">
               <button type="button" id="esp-find" disabled>Review photo</button>
@@ -394,6 +394,7 @@
             <details id="esp-help">
               <summary>USB &amp; iPhone setup</summary>
               <p id="esp-stream-info" hidden></p>
+              <p><b>Camera power</b> The latest firmware stops the camera clock between images. The module still has power. If the camera or board gets unusually hot, unplug it safely and have it inspected or replaced before use.</p>
               <p><b>Focus</b> magnifies the centre 2&times;. Aim at small text and compare the sharpness score at different distances. Keep the text and lighting steady. If the lens ring turns freely, adjust it gently. Leave a stiff or glued lens alone. After moving the camera, choose <b>Full frame</b> and measure again.</p>
               <p><b>Keyboard</b> uses the same Bluetooth device. If pairing needs a refresh, forget Pico Lab Mouse on your iPhone and pair again. Select a text field on the phone and match its hardware keyboard layout. Choose <b>Send text</b> or press Ctrl+Enter. The key buttons send immediately.</p>
               <p>With the camera facing you and ports at the bottom, connect the <b>ESP32-S3 N16R8</b> to your computer with one USB-C data cable in the <b>left OTG port</b> below RST. Leave the right TTL port empty.</p>

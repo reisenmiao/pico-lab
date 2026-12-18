@@ -2,6 +2,7 @@
 // ESP32S3 Dev Module, 16 MB flash, QIO 80 MHz, 16M Flash (3MB APP/9.9MB FATFS),
 // OPI PSRAM, Hardware CDC and JTAG, USB CDC On Boot enabled, Core Debug Level None.
 // Connect the left USB-C port marked OTG. One BLE device provides mouse and keyboard.
+// FRAME and SHOT run the camera in short bursts. Stopping XCLK leaves power connected.
 // Only the desktop helper talks to the vision API. No API key goes on this board.
 #include <Arduino.h>
 
@@ -25,7 +26,10 @@ BLE2902* subscription;
 BLECharacteristic* keyboardInput;
 BLE2902* keyboardSubscription;
 volatile bool connected = false, advertiseAgain = false;
-bool cameraReady = false;
+constexpr uint8_t cameraClockPin = 15;  // XCLK on the ESP32-S3-EYE pin map.
+constexpr uint32_t cameraRestMs = 100;
+bool cameraReady = false, cameraFault = false;
+uint32_t cameraStoppedMs = 0;
 
 // HID report 1 contains three button bits, five padding bits and two signed
 // relative axes. The BLE report reference carries the ID outside the payload.
@@ -123,7 +127,7 @@ bool startCamera() {
   // CAMERA_MODEL_ESP32S3_EYE pinout. OV2640 Y2 through Y9 map to D0 through D7.
   c.pin_pwdn = -1;
   c.pin_reset = -1;
-  c.pin_xclk = 15;
+  c.pin_xclk = cameraClockPin;
   c.pin_sccb_sda = 4;
   c.pin_sccb_scl = 5;
   c.pin_d0 = 11; c.pin_d1 = 9;  c.pin_d2 = 8;  c.pin_d3 = 10;
@@ -136,17 +140,51 @@ bool startCamera() {
   c.frame_size = FRAMESIZE_XGA;  // 1024 x 768
   c.jpeg_quality = 10;
   c.fb_location = CAMERA_FB_IN_PSRAM;
-  c.fb_count = 2;
-  c.grab_mode = CAMERA_GRAB_LATEST;
+  // Hold the only buffer until XCLK is off so the driver cannot start
+  // another capture while the PC is receiving the current JPEG.
+  c.fb_count = 1;
+  c.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
   return esp_camera_init(&c) == ESP_OK;
+}
+
+// On this S3 the LCD_CAM peripheral supplies XCLK even with no USB reader.
+// Detach it from the sensor and hold the pin low. There is no PWDN pin.
+void stopCameraClock() {
+  pinMatrixOutDetach(cameraClockPin, false, false);
+  pinMode(cameraClockPin, OUTPUT);
+  digitalWrite(cameraClockPin, LOW);
+  cameraStoppedMs = millis();
+}
+
+bool wakeCamera() {
+  if (cameraFault) return false;
+  if (!cameraReady) {
+    // Allocate the driver and PSRAM buffers only on the first image request.
+    cameraReady = startCamera();
+    if (!cameraReady) {
+      cameraFault = true;
+      stopCameraClock();
+      return false;
+    }
+  } else {
+    // Include USB transfer time in the quiet interval. Even a client
+    // requesting consecutive frames cannot keep the clock running.
+    const uint32_t elapsed = millis() - cameraStoppedMs;
+    if (elapsed < cameraRestMs) delay(cameraRestMs - elapsed);
+    if (!Serial) return false;
+    pinMatrixOutAttach(cameraClockPin, CAM_CLK_IDX, false, false);
+    delay(10);
+  }
+  return true;
 }
 
 // HWCDC 2.0.17 can discard queued bytes if a write overruns its buffer
 // during a stall. Only submit space we have, and resume after short writes.
 bool usbWrite(const uint8_t* data, size_t length) {
-  uint32_t lastProgress = millis();
+  const uint32_t started = millis();
+  uint32_t lastProgress = started;
   while (length) {
-    if (!Serial) return false;
+    if (!Serial || uint32_t(millis() - started) >= 12000) return false;
     const int space = Serial.availableForWrite();
     if (space > 0) {
       const size_t count = length < (size_t)space ? length : (size_t)space;
@@ -198,7 +236,9 @@ bool matchesPhoto(const camera_fb_t* frame, bool preview) {
 
 // FRAME and SHOT each return one JPEG. The host chooses when to request another.
 void sendPhoto(bool preview) {
-  if (!cameraReady) {
+  if (!Serial) return;
+  const bool coldStart = !cameraReady;
+  if (!wakeCamera()) {
     reply("ERR Check OV2640 ribbon and PSRAM\n");
     return;
   }
@@ -210,18 +250,21 @@ void sendPhoto(bool preview) {
     if (!sensor || sensor->set_framesize(sensor, requested) != 0 ||
         sensor->set_quality(sensor, preview ? 20 : 10) != 0) {
       activeSize = FRAMESIZE_INVALID;  // Retry both settings on the next request.
+      stopCameraClock();
       reply("ERR Camera mode change failed\n");
       return;
     }
     activeSize = requested;
   }
-  // Drain both queued and in-flight frames after a switch or a still request.
-  // Consecutive previews can use the latest completed frame immediately.
-  const int discard = switching || !preview ? 2 : 0;
+  // Allow exposure and size changes to settle. Between previews the only
+  // buffer was held until XCLK stopped, so there is no queued old JPEG.
+  const int discard = coldStart || switching || !preview ? 2 : 0;
   for (int attempt = 0; attempt < discard + 4; ++attempt) {
+    if (!Serial) break;
     camera_fb_t* frame = esp_camera_fb_get();
     if (!frame) break;
     if (attempt >= discard && matchesPhoto(frame, preview)) {
+      stopCameraClock();
       char header[24];
       snprintf(header, sizeof(header), "JPEG %u\n", (unsigned)frame->len);
       // Never append an error message to an interrupted binary reply.
@@ -231,6 +274,7 @@ void sendPhoto(bool preview) {
     }
     esp_camera_fb_return(frame);
   }
+  stopCameraClock();
   reply("ERR Capture failed\n");
 }
 
@@ -354,11 +398,11 @@ void command(const char* line) {
 }
 
 void setup() {
+  stopCameraClock();
   // Hardware USB Serial/JTAG ignores the host's nominal UART baud rate.
   Serial.setTxBufferSize(8192);
   Serial.setTxTimeoutMs(250);
   Serial.begin();
-  cameraReady = startCamera();
   startMouse();
 }
 

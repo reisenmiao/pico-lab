@@ -1,7 +1,7 @@
-import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-otg-1';
+import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-burst-1';
 import { saveForReload, takeReloadSession, previouslySelectedPort } from './reconnect.js?v=s3-reload-1';
 import { Aim } from './aim.js?v=s3-otg-1';
-import { cameraCode } from './code-sheet.js?v=s3-otg-1';
+import { cameraCode } from './code-sheet.js?v=s3-burst-1';
 import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
 import { focusAid } from './focus.js?v=s3-otg-1';
 
@@ -16,6 +16,7 @@ const offline = () => !supported ? 'Open this chapter in desktop Chrome or Edge 
 const reconnectOTG = 'Upload verified. Keep the cable in OTG. Release BOOT, press RST and choose Connect ESP32 again.';
 const pair = 'Pair Pico Lab Mouse in iPhone AssistiveTouch. Keep Dwell Control off.';
 const ready = 'Choose Mouse or Keyboard below the preview.';
+const heatAdvice = 'If the camera or board is unusually hot, unplug it safely and stop using it.';
 let port, board, state, task, generation = 0, flashing = false;
 let live = false, freshFrame = false, frameRequest, frameTimer, statusPoll, typingFrame, streamId = 0;
 const keyboard = keyboardPanel(el, run, () => state && board, () => typingFrame?.());
@@ -143,7 +144,7 @@ async function run(work, quiet = false) {
       aim.measuring = null;
       if (/pair|mouse/i.test(error.message) && state) state = 'WAIT';
     }
-    message(error.message || 'Check the USB cable and reconnect.', true);
+    message(error.reconnect ? error.message + ' ' + heatAdvice : error.message || 'Check the USB cable.', true);
   } finally {
     if (task === controller) task = null;
     if (mine === generation) update();
@@ -295,7 +296,7 @@ function uploadProgram(app) {
     aim.reset();
     let verified = false;
     try {
-      const {flash} = await import('./flash.js?v=s3-otg-1');
+      const {flash} = await import('./flash.js?v=s3-burst-1');
       check();
       await board?.close();
       check();
@@ -374,8 +375,8 @@ function startLive() {
       return;
     }
     const source = board;
+    const requested = performance.now();
     try {
-      const requested = performance.now();
       frameRequest = source.preview();
       const jpeg = await frameRequest;
       if (session !== streamId) return;
@@ -413,14 +414,16 @@ function startLive() {
       }
     } catch (error) {
       if (source !== board) return;
-      if (error.reconnect) await disconnect(error.message);
+      if (error.reconnect) await disconnect(error.message + ' ' + heatAdvice);
       else if (session === streamId) {
         stopLive();
         message(error.message || 'Video paused. Check the camera and try again.', true);
       }
     } finally {
       frameRequest = undefined;
-      if (!betweenKeys) schedule(native ? 0 : 12);
+      // Pace the OTG preview at up to eight requests per second. The board
+      // independently stops XCLK between images, including during USB stalls.
+      if (!betweenKeys) schedule(native ? Math.max(0, 125 - (performance.now() - requested)) : 12);
     }
   }
   next();
@@ -555,7 +558,7 @@ el('find').onclick = () => run(async (check,signal) => {
 navigator.serial?.addEventListener('disconnect', event => {
   // A native USB reset can temporarily remove the port. The uploader owns
   // errors until verification, then reconnects only to the same selection.
-  if (!flashing && port && event.target === port) disconnect('USB disconnected. Reconnect the programmer to continue.');
+  if (!flashing && port && event.target === port) disconnect('USB disconnected. ' + heatAdvice);
 });
 window.addEventListener('esp-leave', () => disconnect());
 window.addEventListener('pagehide', () => {

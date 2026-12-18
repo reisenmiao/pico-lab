@@ -97,6 +97,11 @@ same cable in OTG after verification and reconnect if prompted. Look for
 The check mark in **Code** verifies these firmware files on GitHub Pages.
 Use Arduino IDE with ESP32 core 2.0.17 to upload your own edits.
 
+The current firmware runs the OV2640 only for requested captures and stops
+its clock before sending each JPEG. Pausing leaves the sensor powered.
+If the camera or board gets unusually hot, disconnect it safely and have
+it inspected or replaced before further use.
+
 Start **Live video** to position the camera before pairing. Choose **Pause**
 to aim or **Capture** for a full-resolution still. Pair Pico Lab Mouse in
 iPhone AssistiveTouch and open the [Practice sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice).

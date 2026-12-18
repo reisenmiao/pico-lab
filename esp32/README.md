@@ -41,9 +41,8 @@ RAM stub. It stops on flash encryption, secure boot or S3 secure download
 mode. For the [S3 N16R8](https://documentation.espressif.com/esp32-s3-wroom-1_wroom-1u_datasheet_en.pdf)
 it checks the [ROM chip ID](https://docs.espressif.com/projects/esptool/en/latest/esp32s3/advanced-topics/serial-protocol.html),
 the [8 MB embedded PSRAM code](https://github.com/espressif/esptool/blob/master/esptool/targets/esp32s3.py)
-and 16 MB of flash before writing. The bundled sketch checks PSRAM and
-camera initialization at startup. Use Capture after reconnecting to
-verify that the camera works.
+and 16 MB of flash before writing. The sketch initializes the camera and checks PSRAM on the first image
+request. Connecting USB, pairing or using the keyboard leaves XCLK low.
 
 The upload replaces the bootloader, partition table, OTA selection data and
 application. Back up anything needed on the board first. The uploader does
@@ -90,12 +89,20 @@ LF or CRLF. Read the complete reply before sending another command.
 | `KEY modifier usage` | One key press and release, including any modifiers |
 
 Each image reply starts with `JPEG n` followed by LF and exactly `n` binary
-bytes. There is no trailing newline. Two PSRAM frame buffers let the camera
-capture while the S3 transfers the previous JPEG. For continuous previews
-the board takes the latest frame. On a resolution change or a still request
-it drains two frames and checks the JPEG dimensions before sending the
-image. The controller requests one frame at a time, giving input commands
-priority. Live video shows the measured frame rate.
+bytes. There is no trailing newline. The [camera driver](https://github.com/espressif/esp32-camera#readme)
+uses one JPEG buffer in PSRAM. After the first start, a size change or a
+still request, the firmware discards two frames and checks the JPEG size.
+It holds the buffer while it [detaches the sensor clock](https://github.com/espressif/esp32-camera/issues/869)
+on GPIO15. It then sends the image over USB and releases the buffer.
+Each request leaves the clock low for at least 100 ms before the next image.
+The browser spaces ordinary OTG preview requests at least 125 ms apart.
+Actual FPS depends on capture and transfer times.
+
+The OV2640 still receives power with XCLK low. This board has no camera
+power-down pin in the selected wiring. There is no sensor temperature
+reading or thermal shutdown in the sketch. If the camera or board gets
+unusually hot, disconnect power if safe and stop using the hardware.
+Arrange an inspection or replacement before connecting it again.
 
 For `KEY`, use unsigned decimal numbers with single spaces and no leading
 zeros. The modifier is 0 for none, 2 for left Shift, 8 for left GUI
@@ -115,7 +122,7 @@ Avoid automatically resending a key after an error.
 Use Espressif's [Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/tree/2.0.17).
 Place the [source sketch](../assets/arduino/esp32/Project_18_S3_Camera_Mouse.ino)
 in a directory named `Project_18_S3_Camera_Mouse`. Its SHA-256 digest is
-`59321997be1925c37a44f0624887c518a463209f39c2fa1bc5fdfd30601e023a`.
+`ef228ddd26e3011b5318ef0efa375f41530c5eed4183e70eef63b8a343da5701`.
 Select ESP32S3 Dev Module, 16 MB flash, QIO at 80 MHz, OPI PSRAM and the
 16 MB partition scheme with a 3 MB application and 9.9 MB FATFS.
 Select Hardware CDC and JTAG, enable USB CDC On Boot and use the
@@ -130,8 +137,8 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM
 The bundled build used a staging sketch named `sketch.ino` and GCC's
 `-ffile-prefix-map` for C and C++ to omit local build paths. Timestamps
 and build paths can change the binary digest between builds.
-The bundled `camera-mouse.bin` contains 965,328 bytes with SHA-256
-`ab9d3f2c205cfd7569d8d5e59b4d0800cc35127c271a14c073db6d889018fa58`.
+The bundled `camera-mouse.bin` contains 965,632 bytes with SHA-256
+`37d88d07968341272410f56424237e13b0455f3020d14132371ad451605fdfe6`.
 
 Copy the following files into `firmware/s3/`.
 

@@ -4,6 +4,8 @@ Use the OV2640 to photograph your own iPhone screen. Choose a target in the phot
 
 [Course chapter](https://reisenmiao.github.io/pico-lab/?project=18) · [Practice targets for iPhone](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice)
 
+If the camera or board becomes unusually hot, unplug it if safe and stop using it. Have it inspected or replaced before reconnecting. Never power a suspect board to try a firmware update.
+
 ## Start in your browser
 
 1. Face the lens of your **ESP32-S3-CAM N16R8** toward you, with both ports at the bottom. Plug a single USB-C data cable into **OTG on the left, below RST**. Leave TTL empty. See `ESP32-S3-USB.png` or the [Circuit sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=circuit). The sketch assumes [this dual-USB board's camera wiring](https://www.phippselectronics.com/support/esp32-s3-cam-ov2640-2mp-wifi-camera-development-board-users-guide/?seq_no=2).
@@ -36,6 +38,8 @@ The camera uses a relative Bluetooth mouse. The cyan ring estimates the pointer 
 ## Live video and the Code sheet
 
 **Live video** previews the camera over USB even before iPhone pairing. The updated firmware sends 320 x 240 frames over native USB. The camera can capture the next image during transfer. The Live badge shows measured frame rate and size. Open **USB & iPhone setup** while streaming for JPEG size, request time and throughput. With older TTL firmware, upload the update once and switch to OTG.
+
+The current firmware starts the camera only on an image request. It uses one buffer and stops the sensor clock before sending each image. The sensor still receives power. Earlier firmware can keep capturing while paused. A page refresh alone cannot change firmware on the board.
 
 **Pause** freezes a frame for aiming. **Capture** pauses the stream and takes a 1024 x 768 photo. Video stays on the computer. Only a photo you review and approve can go to the optional AI helper.
 

@@ -131,7 +131,7 @@ export class CameraSerial {
   }
 
   async #request(command, probe = 0) {
-    if (!this.#writer || this.#closing || this.#failed) throw reconnect('Reconnect the ESP32-CAM.');
+    if (!this.#writer || this.#closing || this.#failed) throw reconnect('ESP32-CAM connection closed.');
     if (this.#busy) throw new Error('Wait for the current board command to finish.');
     if (command !== 'HELLO' && !this.#identified) throw new Error('Check the Chapter 18 upload first.');
     // Key codes reveal the typed text. Keep both directions private, even
@@ -167,14 +167,14 @@ export class CameraSerial {
       } else if (command === 'SHOT' || command === 'FRAME') {
         return await this.#photo(line);
       } else if (line === 'OK') return;
-      throw reconnect('Unexpected board reply. Check the phone and reconnect the ESP32-CAM.');
+      throw reconnect('Unexpected board reply. USB session closed.');
     } catch (error) {
       if (error instanceof BoardError) throw error;
       // Delayed data could otherwise be mistaken for the next command's reply.
       this.#failed = true;
-      if (error instanceof Timeout) throw reconnect('Serial timeout. Check the phone and reconnect the ESP32-CAM.');
+      if (error instanceof Timeout) throw reconnect('Serial timeout. USB session closed.');
       if (error?.reconnect && !keyboard) throw error;
-      throw reconnect('USB communication failed. Reconnect the ESP32-CAM.');
+      throw reconnect('USB communication failed.');
     } finally {
       this.#busy = false;
     }
@@ -209,7 +209,7 @@ export class CameraSerial {
       this.#reading ??= this.#reader.read();
       const { done, value } = await within(this.#reading, remaining);
       this.#reading = null;
-      if (done || this.#closing) throw reconnect('Serial connection closed. Reconnect the ESP32-CAM.');
+      if (done || this.#closing) throw reconnect('Serial connection closed.');
       this.#chunk = value;
     }
   }
@@ -233,7 +233,7 @@ export class CameraSerial {
 
   async #photo(header) {
     const size = Number(/^JPEG ([0-9]{1,6})$/.exec(header)?.[1]);
-    if (!(size >= 100 && size <= 600000)) throw reconnect('Invalid image header. Reconnect the ESP32-CAM.');
+    if (!(size >= 100 && size <= 600000)) throw reconnect('Invalid image header. USB session closed.');
     const bytes = new Uint8Array(size);
     const deadline = performance.now() + 16000; // 600 kB takes ~13 s at 460800 baud, 8N1.
     for (let offset = 0; offset < size;) {
@@ -244,7 +244,7 @@ export class CameraSerial {
       this.#chunk = this.#chunk.subarray(part.length);
     }
     if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[size - 2] !== 0xff || bytes[size - 1] !== 0xd9) {
-      throw reconnect('Damaged JPEG. Reconnect and capture a fresh view.');
+      throw reconnect('Damaged JPEG. USB session closed.');
     }
     return new Blob([bytes], { type: 'image/jpeg' });
   }

@@ -298,7 +298,7 @@
     }
     const figure = circuits[track.value][chapter];
     const s3 = figure === 'esp32-s3-camera-usb';
-    const src = s3 ? 'assets/circuits/esp32-s3-camera-usb.svg?v=s3-otg-1'
+    const src = s3 ? 'assets/circuits/esp32-s3-camera-usb.svg?v=s3-burst-1'
       : wiring ? timerAsset('assets/circuits/' + wiring.circuit)
       : figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
       : figure === 'arduino-battery-power'
@@ -440,7 +440,7 @@
   function download(label, file, originalName) {
     const link = document.createElement('a');
     link.textContent = label;
-    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino|png|py)$/i.test(file) ? '?v=s3-otg-1' : '');
+    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino|png|py)$/i.test(file) ? '?v=s3-burst-1' : '');
     if (originalName) link.download = originalName;
     else { link.target = '_blank'; link.rel = 'noopener'; }
     get('downloads').append(link);
@@ -771,7 +771,7 @@
     material.hidden = !file || examples.length < 2;
     displayExample(file);
     displaySweep(sweep);
-    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-otg-1');
+    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-burst-1');
     const kit = isKitLesson();
     const manual = manuals[track.value];
     sheet.hidden = kit;
