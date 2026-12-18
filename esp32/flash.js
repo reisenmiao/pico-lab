@@ -2,7 +2,7 @@ import { ESPLoader, Transport } from './vendor/esptool-js-0.7.1.js';
 
 // Arduino-ESP32 2.0.17, esp32:esp32:esp32cam. Keep the four images separate
 // so the programmer leaves the NVS partition between them alone.
-const images = [
+const aiThinkerImages = [
   {
     file: 'bootloader.bin', address: 0x1000,
     sha256: '3d97b71a61331ebaddef2a74e090c35299650f395f1387f85130010e84e46563',
@@ -22,6 +22,30 @@ const images = [
     file: 'camera-mouse.bin', address: 0x10000,
     sha256: '56fb5f12bec24414a8b1b99debb868717bb015a68ee7045cfa33d62f9e30ea7b',
     md5: '9d1f587ad4189853f8e8f67484aebfc3'
+  }
+];
+
+// ESP32-S3-CAM N16R8 uses its own partition table and boots at 0x0000.
+const s3Images = [
+  {
+    file: 's3/bootloader.bin', address: 0x0000,
+    sha256: '2a71d69b471e20c2bac7fb469f3c6a807b3ebee780e348e5889db0da849ca363',
+    md5: '56375b35ec88d866bcaf826644b86231'
+  },
+  {
+    file: 's3/partitions.bin', address: 0x8000,
+    sha256: 'ace02503447d0f470692e65fa76002f2d77a92dc81cd3813d8aa66718d716da9',
+    md5: 'ba686c6c6fdf2b963448683d5bbd8380'
+  },
+  {
+    file: 's3/boot_app0.bin', address: 0xe000,
+    sha256: 'f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0',
+    md5: 'e6327541e2dc394ca2c3b3280ac0f39f'
+  },
+  {
+    file: 's3/camera-mouse.bin', address: 0x10000,
+    sha256: 'eceaf10b444e29ca8f37c51d7498a31d6475d44a12da90c5468bd29408284549',
+    md5: '9131cd5ee8cb6e899fca6d4dcb2e5e9d'
   }
 ];
 
@@ -64,7 +88,7 @@ class CameraTransport extends Transport {
   }
 }
 
-async function identify(loader, progress) {
+async function identify(loader, progress, s3) {
   progress(4, 'Connecting to the ESP32 bootloader…');
   try {
     await loader.detectChip('default_reset', 3);
@@ -84,6 +108,30 @@ async function identify(loader, progress) {
   // USB identifies the programmer. Verify the chip itself before loading
   // even a RAM stub. The camera pinout still needs the user's confirmation.
   const { chip } = loader;
+  if (s3) {
+    if (chip?.CHIP_NAME !== 'ESP32-S3') {
+      throw new Error(`Expected an ESP32-S3-CAM N16R8. Detected ${chip?.CHIP_NAME || 'an unknown chip'}.`);
+    }
+    // Require a complete S3 ROM response, even if chip detection had to
+    // fall back to a magic register. Never use ESP32 eFuse addresses here.
+    const { chipId, flashCryptCnt, parsedFlags } = await loader.getSecurityInfo();
+    if (chipId !== 9) throw new Error('Could not confirm the ESP32-S3 chip ID. Upload stopped.');
+    if (flashCryptCnt !== 0 || parsedFlags.SECURE_BOOT_EN || parsedFlags.SECURE_DOWNLOAD_ENABLE) {
+      throw new Error('This board has flash encryption, secure boot or secure download settings. Upload stopped.');
+    }
+    // esptool-js reads only the low two capacity bits (BLOCK1 word 4).
+    // Newer S3 packages also use bit 19 of word 5. R8 is code 001.
+    const psram = await chip.getPsramCap(loader);
+    const word5 = await loader.readReg(chip.EFUSE_BLOCK1_ADDR + 5 * 4);
+    if (psram !== 1 || (word5 & (1 << 19))) {
+      throw new Error('Expected the N16R8 model with 8 MB of embedded PSRAM. Check the module marking.');
+    }
+    // esptool-js 0.7.1 inherits the original ESP32 revision probe on S3.
+    // S3 uses one stub for all revisions. Skip the invalid register reads
+    // on this loader only, leaving the shared ROM definition untouched.
+    loader.chip = Object.assign(Object.create(chip), { getChipRevision: undefined });
+    return;
+  }
   if (chip?.CHIP_NAME !== 'ESP32') {
     throw new Error(`Expected an AI Thinker ESP32-CAM. Detected ${chip?.CHIP_NAME || 'an unknown chip'}.`);
   }
@@ -99,9 +147,19 @@ async function identify(loader, progress) {
 }
 
 /** Upload the bundled sketch using a selected, closed Web Serial port.
- * The caller can reopen the same port for CAM18 when this resolves. */
-export async function flash(port, progress = () => {}) {
+ * The caller can reopen the same port for CAM18 when this resolves.
+ * @param {SerialPort} port
+ * @param {(percent: number, detail: string) => void} [progress]
+ * @param {'ai-thinker' | 's3'} [board]
+ */
+export async function flash(port, progress = () => {}, board = 'ai-thinker') {
+  const s3 = board === 's3';
+  if (!s3 && board !== 'ai-thinker') throw new Error('Choose a supported camera board before uploading.');
   if (port.readable || port.writable) throw new Error('Close the serial connection before uploading.');
+  if (s3 && port.getInfo().usbVendorId === 0x303a) {
+    throw new Error('Use the ESP32-S3-CAM USB-C port marked TTL (CH340). Disconnect the OTG cable.');
+  }
+  const images = s3 ? s3Images : aiThinkerImages;
   progress(0, 'Checking the Chapter 18 firmware…');
   const binaries = await Promise.all(images.map(loadImage));
   const total = binaries.reduce((sum, data) => sum + data.length, 0);
@@ -112,12 +170,15 @@ export async function flash(port, progress = () => {}) {
   });
   let reset = false;
   try {
-    await identify(loader, progress);
+    await identify(loader, progress, s3);
     progress(7, 'Preparing the ESP32 and checking flash capacity…');
     await loader.runStub();
     await loader.changeBaud();
     const size = await loader.detectFlashSize();
-    if (!size || loader.flashSizeBytes(size) < 4 * 1024 * 1024) {
+    if (s3 && size !== '16MB') {
+      throw new Error('Could not confirm 16 MB of flash. Check the ESP32-S3-CAM N16R8 marking and USB power.');
+    }
+    if (!s3 && (!size || loader.flashSizeBytes(size) < 4 * 1024 * 1024)) {
       throw new Error('Could not confirm at least 4 MB of flash. Check the ESP32-CAM board and USB power.');
     }
 

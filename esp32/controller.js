@@ -7,8 +7,10 @@ const progress = el('progress'), form = dialog.querySelector('form');
 const arrows = Array.from(el('pad').querySelectorAll('button'));
 const aim = new Aim(el('image'), update);
 const supported = Boolean(window.isSecureContext && navigator.serial?.requestPort);
-const offline = supported ? 'Connect ESP32 to choose your USB programmer. Use Upload for first setup.'
-  : 'Open this chapter in desktop Chrome or Edge over HTTPS or localhost for USB access.';
+const selectedBoard = () => el('board').querySelector('input:checked').value;
+const offline = () => !supported ? 'Open this chapter in desktop Chrome or Edge over HTTPS or localhost for USB access.'
+  : selectedBoard() === 's3' ? 'Connect the right USB-C port marked TTL to your computer. Leave OTG empty.'
+  : 'Connect ESP32 to choose your USB programmer. Use Upload for first setup.';
 const pair = 'Pair Pico Lab Mouse in iPhone AssistiveTouch. Keep Dwell Control off.';
 const ready = 'Mouse ready. Use the arrows or capture a photo to aim.';
 let port, board, state, task, generation = 0, flashing = false;
@@ -22,19 +24,26 @@ function update() {
   const busy = Boolean(task);
   const mouse = state === 'READY';
   const photo = Boolean(aim.full);
+  const s3 = selectedBoard() === 's3';
+  el('model').textContent = 'Project 18 / ' + (s3 ? 'ESP32-S3 N16R8' : 'AI-Thinker');
+  for (const radio of el('board').querySelectorAll('input')) radio.disabled = busy || !!port;
+  el('board').title = port ? 'Disconnect to switch boards' : 'Choose your camera board';
   el('usb').textContent = state ? 'USB ready' : port ? 'USB selected' : 'USB offline';
   el('ble').textContent = mouse ? 'iPhone paired' : state ? 'Pair iPhone' : 'iPhone offline';
   el('usb').classList.toggle('online', !!state);
   el('ble').classList.toggle('online', mouse);
   connect.textContent = port ? 'Disconnect' : 'Connect ESP32';
   connect.disabled = busy || !supported;
-  connect.title = !supported ? offline : port ? 'Release the USB port' : 'Select the ESP32-CAM-MB USB port';
+  connect.title = !supported ? offline() : port ? 'Release the USB port'
+    : s3 ? 'Select the TTL serial port below BOOT' : 'Select the ESP32-CAM-MB USB port';
   upload.disabled = busy || !port;
   el('check').disabled = busy || !board;
   el('capture').disabled = busy || !state;
   el('rotate').disabled = busy || !photo;
   el('reset').disabled = busy || !photo;
-  el('empty').hidden = photo;
+  const showGuide = s3 && !photo && !state;
+  el('photo').hidden = !showGuide;
+  el('empty').hidden = photo || showGuide;
   el('hint').textContent = state ? 'Aim the OV2640 at the phone and choose Capture.'
     : port ? 'Waiting for Chapter 18 firmware' : 'Connect the ESP32-CAM-MB over USB';
   el('instruction').textContent = !photo && aim.box
@@ -70,7 +79,7 @@ function ask(title, details, action, image = '') {
 
 // Invalidate callbacks before releasing the port. An unplug or chapter switch
 // can occur while a chooser, photo or vision request is still in flight.
-async function disconnect(text = offline) {
+async function disconnect(text = offline()) {
   generation++;
   const previous = board;
   task?.abort();
@@ -141,7 +150,7 @@ connect.onclick = () => {
   if (port) { disconnect('Disconnected. The USB port is released.'); return; }
   openSheet();
   run(async check => {
-    message('Select the serial port for the ESP32-CAM-MB.');
+    message(selectedBoard() === 's3' ? 'Select the serial port for the right TTL socket.' : 'Select the serial port for the ESP32-CAM-MB.');
     let selected;
     try {
       selected = await navigator.serial.requestPort();
@@ -153,6 +162,7 @@ connect.onclick = () => {
     check();
     const id = selected.getInfo().usbVendorId;
     if (id === 0x2e8a) throw new Error('You chose a Pico. Select the ESP32 USB programmer instead.');
+    if (id === 0x303a && selectedBoard() === 's3') throw new Error('Native USB selected. Move the cable to the right TTL port below BOOT and reconnect.');
     port = selected;
     update();
     message('Checking the camera firmware…');
@@ -180,10 +190,12 @@ upload.onclick = () => {
   openSheet();
   run(async check => {
     const info = port.getInfo();
+    const target = selectedBoard();
+    const hardware = target === 's3' ? 'ESP32-S3-CAM N16R8 via the right TTL socket' : 'AI-Thinker ESP32-CAM via its MB base';
     const usb = [info.usbVendorId, info.usbProductId].map(n => n?.toString(16).padStart(4,'0')).join(' / ');
     if (!await ask('Upload to ESP32-CAM?',
       'Confirm the selected programmer' + (info.usbVendorId ? ' (' + usb + ')' : '') +
-      ' is connected to your AI-Thinker ESP32-CAM. Upload replaces its program with the bundled Chapter 18 firmware. Editor changes are excluded. Keep USB connected.',
+      ' is connected to your ' + hardware + '. Upload replaces its program with the bundled Chapter 18 firmware. Editor changes are excluded. Keep USB connected.',
       'Upload firmware')) return;
     check();
     flashing = true;
@@ -198,14 +210,14 @@ upload.onclick = () => {
     state = null;
     aim.reset();
     try {
-      const {flash} = await import('./flash.js');
+      const {flash} = await import('./flash.js?v=esp-s3-1');
       check();
       await board?.close();
       check();
       await flash(port, (percent, detail) => {
         progress.value = percent;
         el('detail').textContent = detail;
-      });
+      }, target);
       check();
       el('detail').textContent = 'Checking the camera firmware after reset…';
       await new Promise(resolve => setTimeout(resolve, 600));
@@ -323,5 +335,9 @@ navigator.serial?.addEventListener('disconnect', event => {
 });
 window.addEventListener('esp-leave', () => disconnect());
 window.addEventListener('pagehide', () => { if (port || task) disconnect(); });
-message(offline);
+window.addEventListener('esp-board-change', () => {
+  if (!port && !task) message(offline());
+  update();
+});
+message(offline());
 update();

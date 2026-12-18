@@ -1,5 +1,9 @@
 /* Keep the programmer separate from Pico USB controls and the phone targets. */
 #esp-actions {display:flex;align-items:center;gap:.45rem}
+.esp32-lesson .lesson-heading {display:flex;align-items:center;gap:.22rem .8rem;flex-wrap:wrap}
+.esp32-lesson #kicker {flex-basis:100%;margin:0}
+.esp32-lesson.practice-only #esp-board {display:none}
+#esp-board input:disabled {cursor:not-allowed}
 .top #esp-connect {background:var(--lime);border-color:var(--lime);color:var(--ink);font-weight:650}
 #esp-upload {display:flex;align-items:center;gap:6px;font-weight:650}
 #esp-upload svg {width:17px}
@@ -44,6 +48,7 @@
   background:radial-gradient(ellipse at center,#1d4546,transparent 90%),#0b2326;
   color:#cee3df;box-shadow:inset 0 0 0 1px #ffffff18
 }
+#esp-photo {width:100%;height:100%;object-fit:contain;position:absolute;inset:0;background:#fff}
 #esp-empty {display:grid;justify-items:center;gap:.45em;text-align:center;padding:1em}
 #esp-empty svg {width:clamp(54px,min(22cqw,24cqh),110px);margin-bottom:1em}
 #esp-empty strong {color:white;font-size:1.17em}

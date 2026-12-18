@@ -4,13 +4,13 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
 <link rel="stylesheet" href="pico-course.css?v=camera-18-1">
-<link rel="stylesheet" href="esp32/controller.css?v=1">
-<script type="module" src="esp32/controller.js?v=1"></script>
-<script defer src="pico-catalog.js?v=camera-18-1"></script>
+<link rel="stylesheet" href="esp32/controller.css?v=esp-s3-1">
+<script type="module" src="esp32/controller.js?v=esp-s3-1"></script>
+<script defer src="pico-catalog.js?v=esp-s3-1"></script>
 <script defer src="pico-period.js?v=period-clock-5"></script>
 <script defer src="sim-lcd.js?v=course-layout-3"></script>
 <script defer src="pico-simulator.js?v=period-clock-5"></script>
-<script defer src="pico-course.js?v=esp-control-1"></script>
+<script defer src="pico-course.js?v=esp-s3-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -24,7 +24,7 @@
     <button id="detect" type="button" aria-haspopup="dialog" aria-controls="pico-panel" aria-describedby="pico-state">Connect Pico</button>
     <div id="esp-actions" hidden>
       <button id="esp-connect" type="button" aria-controls="esp-pane">Connect ESP32</button>
-      <button id="esp-upload" type="button" aria-haspopup="dialog" title="Install the bundled AI-Thinker ESP32-CAM firmware" disabled>
+      <button id="esp-upload" type="button" aria-haspopup="dialog" title="Install the firmware for the selected camera board" disabled>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>Upload
       </button>
     </div>
@@ -38,6 +38,10 @@
   <div class="lesson-heading">
     <small id="kicker"></small>
     <h1 id="title"></h1>
+    <div class="wiring-options" id="esp-board" role="radiogroup" aria-label="Camera board" hidden>
+      <label><input type="radio" name="esp-board" value="s3" checked><span>ESP32-S3</span></label>
+      <label><input type="radio" name="esp-board" value="ai-thinker"><span>AI-Thinker</span></label>
+    </div>
     <div id="timer-wiring" hidden>
       <div class="wiring-switch">
         <span id="wiring-label">Wiring</span>
@@ -290,7 +294,7 @@
     <div class="viewer-paper esp-paper">
       <div id="esp-panel">
         <header class="esp-title">
-          <div><small>Project 18 / AI-Thinker</small><h2>ESP32 Controller</h2></div>
+          <div><small id="esp-model">Project 18 / ESP32-S3 N16R8</small><h2>ESP32 Controller</h2></div>
           <div class="esp-devices">
             <span id="esp-usb">USB offline</span>
             <span id="esp-ble">iPhone offline</span>
@@ -301,6 +305,7 @@
         <div class="esp-workspace">
           <div class="esp-camera">
             <div class="esp-frame">
+              <img id="esp-photo" src="assets/circuits/ESP32-S3-USB.png" loading="lazy" alt="ESP32-S3-CAM with lens facing you. Connect the right TTL USB-C port below BOOT to your computer. Leave the left OTG port empty." hidden>
               <div id="esp-empty">
                 <svg viewBox="0 0 112 106" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none" aria-hidden="true">
                   <path d="M5 22V6h16M91 6h16v16M5 84v16h16M91 100h16V84" opacity=".55"/>
@@ -356,7 +361,8 @@
             </details>
             <details id="esp-help">
               <summary>USB &amp; iPhone setup</summary>
-              <p>Use desktop Edge or Chrome. Attach the ESP32-CAM-MB by USB and close other serial apps. Choose <b>Connect ESP32</b> and the programmer port, then <b>Upload</b> once. Leave the USB cable attached.</p>
+              <p>With the camera facing you and ports at the bottom, connect the <b>ESP32-S3 N16R8</b> to your computer with a USB-C data cable in the <b>right TTL port</b> below BOOT. Leave OTG empty. For the <b>AI-Thinker ESP32-CAM</b>, use the ESP32-CAM-MB base instead.</p>
+              <p>In desktop Edge or Chrome, select your board beside the chapter title. Close other serial apps. Choose <b>Connect ESP32</b> and the serial port, then <b>Upload</b> once. Leave USB connected. Disconnect before switching boards.</p>
               <p>On your iPhone turn on <b>Settings → Accessibility → Touch → AssistiveTouch</b>. Turn off Dwell Control. Choose <b>Devices → Bluetooth Devices → Pico Lab Mouse</b>. Check the connection with ↻.</p>
               <p>Try the <a href="https://reisenmiao.github.io/pico-lab/?project=18&amp;sheet=practice" target="_blank" rel="noopener">Practice targets</a> on your phone. The camera takes stills on request. Only the optional AI feature sends a reviewed crop to OpenAI.</p>
             </details>

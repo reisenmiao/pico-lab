@@ -86,8 +86,11 @@ share program logic.
 [Open the chapter](https://reisenmiao.github.io/pico-lab/?project=18) or
 [download the kit](assets/arduino/esp32/Project_18_Kit.zip).
 In desktop Chrome or Edge, open [Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller),
-choose **Connect ESP32** and select the ESP32-CAM-MB port. **Upload** installs
-the [bundled AI-Thinker firmware](esp32/README.md) once. Use Arduino IDE with
+select your board beside the title and choose **Connect ESP32**. For the
+[ESP32-S3-CAM N16R8](?project=18&board=s3&sheet=circuit), face the lens
+toward you with USB at the bottom. Connect **TTL on the right below BOOT**
+to the computer and leave OTG empty. For the AI-Thinker use its ESP32-CAM-MB
+base. **Upload** installs the [matching firmware](esp32/README.md) once. Use Arduino IDE with
 ESP32 core 2.0.17 to upload your own edits. Pair Pico Lab Mouse in iPhone
 AssistiveTouch and open the [Practice sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice).
 The browser can capture a photo, aim and send a confirmed click. For optional
