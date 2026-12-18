@@ -1,6 +1,6 @@
 # Pico Lab 18 · ESP32-S3-CAM with OV5640
 
-Choose a program next to the Chapter 18 title. **Camera only** takes photos over USB. **iPhone controls** adds a Bluetooth mouse and keyboard, practice targets and optional AI assistance. Switching tabs changes the selected sketch. Confirming an upload replaces the program on the board.
+Choose a program next to the Chapter 18 title. **Camera only** takes photos over USB. **iPhone controls** adds a Bluetooth mouse and keyboard, practice targets and optional AI assistance. Switching tabs changes the selected sketch. **Upload** immediately replaces the board program with the selected bundled firmware. **Run** uses the sketch on **Code**.
 
 [Course chapter](https://reisenmiao.github.io/pico-lab/?project=18) · [Practice targets for iPhone](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice)
 
@@ -8,17 +8,23 @@ If the camera or board becomes unusually hot, unplug it if safe and stop using i
 
 ## Camera only
 
-Open [Camera only](https://reisenmiao.github.io/pico-lab/?project=18&program=camera&sheet=controller,code) in desktop Chrome or Edge. On a working diymore ESP32-S3-CAM N16R8, use one USB-C data cable in the left **OTG** port below RST. Choose **Connect ESP32**, select **Espressif USB JTAG/serial**, then choose **Upload** and confirm **Camera only** on the Code sheet. For Arduino IDE, open `Project_18_S3_Camera_Only/Project_18_S3_Camera_Only.ino`.
+Open [Camera only](https://reisenmiao.github.io/pico-lab/?project=18&program=camera&sheet=controller,code) in desktop Chrome or Edge. On a working diymore ESP32-S3-CAM N16R8, use one USB-C data cable in the left **OTG** port below RST. Choose **Connect ESP32**, select **Espressif USB JTAG/serial**, then choose **Upload**. On the Code sheet the terminal follows the sketch. Use **Previous** and **Next** to read the log, or **Last** to follow new output. For Arduino IDE, open `Project_18_S3_Camera_Only/Project_18_S3_Camera_Only.ino`.
 
 The camera waits for a request. **Live video** previews 320 × 240 at up to 1 fps. **Capture** pauses the preview and takes a 1024 × 768 still. If the driver detects an OV5640, its name appears beside the image size. **Rotate** and **Save JPEG** work locally. This program uses the course USB controller and has no Bluetooth, Wi-Fi or API dependency.
 
 Both sketches request software sleep on a detected OV5640 and stop its clock for at least one second between images. The module still receives power. This cannot protect against a hardware fault.
 
+### Camera code examples
+
+* [Espressif's camera driver](https://github.com/espressif/esp32-camera#examples) shows how to take a JPEG and release its frame buffer.
+* [CameraWebServer for Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/blob/2.0.17/libraries/ESP32/examples/Camera/CameraWebServer/CameraWebServer.ino) demonstrates camera setup and Wi-Fi streaming. Compare the [ESP32-S3-EYE pin map](https://github.com/espressif/arduino-esp32/blob/2.0.17/libraries/ESP32/examples/Camera/CameraWebServer/camera_pins.h#L257-L275) with the sketch.
+* [Webcam-ESP32](https://github.com/LK-Hour/Webcam-ESP32/blob/main/main/usb_webcam_main.c) uses a matching [N16R8 camera pin map](https://github.com/LK-Hour/Webcam-ESP32/blob/main/sdkconfig.defaults) for a USB Video Class webcam. Pico Lab uses USB Serial/JTAG. A UVC application would replace the course firmware and would need its own viewer.
+
 ## iPhone controls
 
 1. Face the lens of your **ESP32-S3-CAM N16R8** toward you, with both ports at the bottom. Plug a single USB-C data cable into **OTG on the left, below RST**. Leave TTL empty. See `ESP32-S3-USB.png` or the [Circuit sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=circuit). These sketches use the ESP32-S3-EYE camera pin assignment.
 2. Close Serial Monitor and any other app using the port. Open [Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller) on desktop Chrome or Edge. Choose **Connect ESP32** and select **Espressif USB JTAG/serial**. If the port is missing, hold BOOT, tap RST and release BOOT. Connect again.
-3. Back up any existing work on the board. Choose **Upload** and confirm on **Code**. Watch the progress and verification log there. Other sheets stay open. The browser writes and verifies the bundled Chapter 18 firmware, including the bootloader, partition table and application. Keep OTG connected through reset. If prompted, use **Connect ESP32** again. Once you see **OTG ready**, try **Live video**.
+3. Back up any existing work on the board. Choose **Upload** and follow the progress and verification log after the sketch on **Code**. Other sheets stay open. The browser writes and verifies the bundled Chapter 18 firmware, including the bootloader, partition table and application. Keep OTG connected through reset. If prompted, use **Connect ESP32** again. Once you see **OTG ready**, try **Live video**.
 4. If asked to enter upload mode, hold BOOT (IO0), tap RST and release BOOT. After verification, press RST with BOOT released if needed and reconnect. If OTG upload fails, use the right TTL socket for the upload, then move the same cable back to OTG after verification.
 5. On the iPhone, enable **Settings → Accessibility → Touch → AssistiveTouch**, leave **Dwell Control** off and pair **Devices → Bluetooth Devices → Pico Lab Mouse**. See [Apple's pointer guide](https://support.apple.com/en-us/111775). Open the Practice targets on the phone.
 6. Start **Live video**, point the camera straight at the screen and use **Rotate** until it looks upright. Drag across the display to crop. Mark the grey iPhone pointer, choose **Measure**, then mark where the pointer moved. Nudge with an arrow if the pointer is hidden. Each tap on the cropped live video now moves the mouse and clicks once. **Click once** also works immediately at the current pointer.

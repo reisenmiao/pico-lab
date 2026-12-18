@@ -20,8 +20,8 @@ or replaced before reconnecting it, even for an upload.
 * [iPhone controls](https://reisenmiao.github.io/pico-lab/?project=18&program=iphone&sheet=controller,code)
   uses the camera and sends mouse and keyboard reports to the iPhone over BLE.
 
-Changing the selection adjusts the sheets and the upload target. Only
-confirming an upload on **Code** replaces the board's program. Live video
+Changing the selection adjusts the sheets and the upload target.
+**Upload** replaces the board's program immediately. Live video
 stays paused on connection, on reload and when switching programs.
 
 ## Reconnect on refresh
@@ -42,9 +42,11 @@ interruptions within 15 seconds leave USB disconnected.
 
 ## Check and upload
 
-**Upload** and **Run** show confirmation, progress, the verification log
-and the final result on **Code**. Other sheets stay open. You can cancel
-before the write begins. The log stays available until dismissed.
+**Upload** starts writing the selected bundled program. **Run** uses the
+sketch on **Code**. Both start directly once a port is selected. The
+terminal follows the sketch on the same pages. Use **Previous** and **Next**
+to read the log, or **Last** to follow new output. Other sheets stay open.
+Keep the board connected through verification.
 
 `verifyFirmware(progress, undefined, 'camera')` checks the SHA-256 digest of each of the four
 bundled files in `firmware/s3/` without accessing a serial port.

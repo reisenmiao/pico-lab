@@ -4,13 +4,13 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
 <link rel="stylesheet" href="pico-course.css?v=s3-otg-1">
-<link rel="stylesheet" href="esp32/controller.css?v=s3-only-1">
-<script type="module" src="esp32/controller.js?v=s3-only-1"></script>
-<script defer src="pico-catalog.js?v=s3-only-1"></script>
+<link rel="stylesheet" href="esp32/controller.css?v=s3-terminal-1">
+<script type="module" src="esp32/controller.js?v=s3-terminal-1"></script>
+<script defer src="pico-catalog.js?v=s3-terminal-1"></script>
 <script defer src="pico-period.js?v=period-clock-5"></script>
 <script defer src="sim-lcd.js?v=course-layout-3"></script>
 <script defer src="pico-simulator.js?v=period-clock-5"></script>
-<script defer src="pico-course.js?v=s3-only-1"></script>
+<script defer src="pico-course.js?v=s3-terminal-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -129,13 +129,6 @@
             <span role="status" aria-atomic="true"></span>
             <a hidden>Download UF2</a>
             <button type="button" aria-label="Dismiss build result">×</button>
-          </div>
-          <div id="esp-upload-confirm" hidden>
-            <p id="esp-upload-detail"></p>
-            <div>
-              <button id="esp-cancel-upload" type="button">Cancel</button>
-              <button id="esp-confirm-upload" type="button" aria-describedby="esp-upload-detail">Upload firmware</button>
-            </div>
           </div>
           <progress id="esp-progress" max="100" aria-label="Firmware upload" hidden></progress>
           <pre tabindex="0" aria-label="Compiler output" hidden></pre>
@@ -310,7 +303,7 @@
         <div class="esp-workspace">
           <div class="esp-camera">
             <div class="esp-frame">
-              <img id="esp-photo" src="assets/circuits/ESP32-S3-USB.png?v=s3-only-1" loading="lazy" alt="ESP32-S3-CAM with lens facing you. Connect the left OTG USB-C port below RST to your computer. Leave the right TTL port empty." hidden>
+              <img id="esp-photo" src="assets/circuits/ESP32-S3-USB.png?v=s3-terminal-1" loading="lazy" alt="ESP32-S3-CAM with lens facing you. Connect the left OTG USB-C port below RST to your computer. Leave the right TTL port empty." hidden>
               <div id="esp-empty">
                 <svg viewBox="0 0 112 106" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none" aria-hidden="true">
                   <path d="M5 22V6h16M91 6h16v16M5 84v16h16M91 100h16V84" opacity=".55"/>
@@ -342,7 +335,7 @@
             <p>Live video shows up to 1 fps at 320 &times; 240. Capture pauses video and takes a 1024 &times; 768 photo.</p>
             <details>
               <summary>Camera setup</summary>
-              <p>Use one USB-C data cable in the left OTG port below RST. Choose <b>Connect ESP32</b> and select Espressif USB JTAG/serial. Choose <b>Upload</b> to install Camera only. Confirm on the Code sheet.</p>
+              <p>Use one USB-C data cable in the left OTG port below RST. Choose <b>Connect ESP32</b> and select Espressif USB JTAG/serial. Choose <b>Upload</b> to replace the current program with Camera only. The terminal after the sketch shows progress. Use Previous and Next to read longer logs.</p>
               <p>After capture, OV5640 appears beside the image size if the driver identifies that sensor. Rotate turns the image by 90 degrees. Focus magnifies the centre for a sharpness check. Save JPEG keeps the rotation and saves the full image locally.</p>
               <p>The sensor still receives power while paused. If it gets unusually hot, disconnect power if safe and have the board inspected or replaced.</p>
             </details>
@@ -418,7 +411,7 @@
             </div>
             <details id="esp-ai">
               <summary>Find a target with AI</summary>
-              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-only-1" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
+              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-terminal-1" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
               <input id="esp-pair" type="password" maxlength="16" placeholder="Session code" aria-label="Vision session code" autocomplete="off" spellcheck="false">
               <input id="esp-label" type="text" maxlength="240" aria-label="Describe the target" placeholder="The gold Star button" autocomplete="off">
               <button type="button" id="esp-find" disabled>Review photo</button>
@@ -430,7 +423,7 @@
               <p><b>Focus</b> magnifies the centre 2&times;. Aim at small text and compare the sharpness score at different distances. Keep the text and lighting steady. If the lens ring turns freely, adjust it gently. Leave a stiff or glued lens alone. After moving the camera, choose <b>Full frame</b> and measure again.</p>
               <p><b>Keyboard</b> uses the same Bluetooth device. If pairing needs a refresh, forget Pico Lab Mouse on your iPhone and pair again. Select a text field on the phone and match its hardware keyboard layout. Choose <b>Send text</b> or press Ctrl+Enter. The key buttons send immediately.</p>
               <p>With the camera facing you and ports at the bottom, connect the <b>ESP32-S3 N16R8</b> to your computer with one USB-C data cable in the <b>left OTG port</b> below RST. Leave the right TTL port empty.</p>
-              <p>Use desktop Edge or Chrome. Close other serial apps. Choose <b>Connect ESP32</b>, select <b>Espressif USB JTAG/serial</b>, then <b>Upload</b>. Confirm on the <b>Code</b> sheet and follow the progress there. When you see <b>OTG ready</b>, choose <b>Live video</b>. Refreshing this tab reconnects USB if one authorized port matches. Video stays paused. Choose <b>Disconnect</b> to stay offline.</p>
+              <p>Use desktop Edge or Chrome. Close other serial apps. Choose <b>Connect ESP32</b>, select <b>Espressif USB JTAG/serial</b>, then <b>Upload</b>. Upload replaces the current program immediately. Follow progress after the sketch on <b>Code</b>. When you see <b>OTG ready</b>, choose <b>Live video</b>. Refreshing this tab reconnects USB if one authorized port matches. Video stays paused. Choose <b>Disconnect</b> to stay offline.</p>
               <p>If the port is missing, hold BOOT, tap RST and release BOOT. Try Connect ESP32 again. For recovery you can upload through TTL, then move the same cable back to OTG after verification.</p>
               <p>On your iPhone turn on <b>Settings → Accessibility → Touch → AssistiveTouch</b>. Turn off Dwell Control. Choose <b>Devices → Bluetooth Devices → Pico Lab Mouse</b>. Check the connection with ↻.</p>
               <p><b>Swipe up</b> pauses video. On the awake Lock Screen, use the arrows to line up the pointer with the centre of the bottom bar. The button moves the pointer down and drags up once. If iOS ignores the drag, swipe on the phone. Enter the passcode there.</p>
@@ -509,6 +502,13 @@
 </dialog>
 <dialog id="files-panel" aria-labelledby="files-title">
   <form method="dialog"><h2 id="files-title">Course files</h2><button aria-label="Close course files">Close</button></form><div id="downloads"></div>
+  <section id="esp-examples" aria-labelledby="esp-examples-title">
+    <h3 id="esp-examples-title">Camera code examples</h3>
+    <a target="_blank" rel="noopener noreferrer" href="https://github.com/espressif/esp32-camera#examples">JPEG capture and frame buffers</a>
+    <a target="_blank" rel="noopener noreferrer" href="https://github.com/espressif/arduino-esp32/blob/2.0.17/libraries/ESP32/examples/Camera/CameraWebServer/CameraWebServer.ino">Arduino CameraWebServer over Wi-Fi</a>
+    <a target="_blank" rel="noopener noreferrer" href="https://github.com/LK-Hour/Webcam-ESP32/blob/main/main/usb_webcam_main.c">ESP32-S3 N16R8 and OV5640 USB webcam</a>
+    <p>These links open source code on GitHub. Pico Lab uses USB serial. The webcam example uses USB Video Class (UVC) and requires different firmware.</p>
+  </section>
   <section class="kit-files"><h3>Starter kit materials</h3>
   <p>Extract the LAFVIN kit, including the inner ZIP. Choose the folder containing C, MicroPython and Piper_Make to read its lessons in this tab.</p>
   <p><a href="https://lafvintech.com/pages/tutorials" target="_blank" rel="noopener">Get the LA045 starter kit tutorials ↗</a></p><label>Open kit folder <input type="file" id="kit-picker" webkitdirectory multiple></label><p role="status" id="kit-status"></p>

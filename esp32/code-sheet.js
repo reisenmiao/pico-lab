@@ -3,18 +3,17 @@
 export function cameraCode({ run, stop, supported }) {
   const get = id => document.getElementById(id);
   const tools = get('sketch-tools'), editor = get('source-editor');
-  const compile = get('compile-sketch'), play = get('run-sketch');
+  const compile = get('compile-sketch'), play = get('run-sketch'), edit = get('edit-source');
   const square = get('stop-sketch'), serial = get('toggle-console');
   const panel = get('build-result'), close = panel.querySelector('.build-line button:not(.install-built)');
   const status = panel.querySelector('[role=status]'), log = panel.querySelector('pre');
-  const confirm = get('esp-upload-confirm'), progress = get('esp-progress');
-  const accept = get('esp-confirm-upload'), cancel = get('esp-cancel-upload');
+  const progress = get('esp-progress');
   const local = location.origin === 'http://127.0.0.1:8774';
   const actions = [compile, play, square, serial];
   const labels = actions.map(btn => [btn.title, btn.getAttribute('aria-label'), btn.getAttribute('aria-controls')]);
   const active = () => tools.hasAttribute('data-esp32');
   let connected = false, native = false, busy = false, job, built, listening = false, lines = [];
-  let uploading = false, pending, phases = [];
+  let uploading = false, phases = [], terminal = '';
 
   function sync() {
     if (!active()) return;
@@ -24,89 +23,64 @@ export function cameraCode({ run, stop, supported }) {
     square.title = job ? 'Cancel build' : 'Stop control and disconnect USB';
     square.setAttribute('aria-label', square.title);
   }
+  // The Code sheet lays these lines out after the sketch, using its own pager.
+  function writeTerminal(text) {
+    if (text === terminal) return;
+    const reveal = !terminal;
+    terminal = text;
+    window.dispatchEvent(new CustomEvent('esp-terminal', { detail: { text, reveal } }));
+  }
   function report(kind, text, details = '') {
     panel.hidden = false;
     panel.dataset.state = kind;
-    status.textContent = text;
-    log.textContent = details;
-    log.hidden = !details;
+    status.textContent = text.length > 120 ? 'See the terminal after the sketch.' : text;
+    log.hidden = true;
+    writeTerminal(details || text);
     close.title = kind === 'busy' ? 'Cancel build' : 'Dismiss build result';
     close.setAttribute('aria-label', close.title);
   }
   function clear() {
     job?.abort();
     job = undefined;
-    pending?.(false);
-    uploading = editor.readOnly = close.hidden = false;
-    confirm.hidden = progress.hidden = true;
+    uploading = edit.disabled = editor.readOnly = close.hidden = false;
+    progress.hidden = true;
     phases = [];
     delete panel.dataset.upload;
     log.setAttribute('aria-label', 'Compiler output');
     panel.hidden = true;
     log.textContent = status.textContent = '';
+    writeTerminal('');
     sync();
   }
-  // Both the header and Run use this sheet. Only the confirmation can be
-  // cancelled by the user. Never interrupt a flash by dismissing the log.
-  function confirmUpload(details, signal) {
-    if (!active() || signal.aborted) return Promise.resolve(false);
+  // Upload and Run are explicit user actions. Disable both until verification.
+  function beginUpload(details) {
+    if (!active() || uploading) return false;
     clear();
-    uploading = editor.readOnly = close.hidden = true;
+    uploading = edit.disabled = editor.readOnly = close.hidden = true;
     panel.dataset.upload = '';
-    report('confirm', 'Replace the ESP32-S3 firmware?');
-    get('esp-upload-detail').textContent = details;
-    confirm.hidden = false;
-    panel.scrollTop = 0;
+    uploadProgress(0, details);
     sync();
-    return new Promise(resolve => {
-      const abort = () => pending(false);
-      pending = accepted => {
-        signal.removeEventListener('abort', abort);
-        pending = undefined;
-        confirm.hidden = true;
-        resolve(accepted);
-      };
-      signal.addEventListener('abort', abort, {once:true});
-      cancel.focus({preventScroll:true});
-    });
+    return true;
   }
   function uploadProgress(percent, detail) {
     if (!active() || !uploading) return;
     progress.hidden = false;
     progress.value = percent;
     if (phases.at(-1) !== detail) phases.push(detail);
-    report('busy', progress.value + '% · ' + detail, phases.slice(0, -1).join('\n'));
-    log.setAttribute('aria-label', 'Firmware upload log');
-    log.scrollTop = log.scrollHeight;
+    report('busy', progress.value + '% · ' + detail, phases.join('\n'));
   }
   function uploadResult(kind, text) {
     if (!active()) return;
     if (!uploading) clear();
-    pending?.(false);
-    uploading = editor.readOnly = close.hidden = false;
+    uploading = edit.disabled = editor.readOnly = close.hidden = false;
     progress.hidden = true;
     panel.dataset.upload = '';
-    report(kind, text, phases.join('\n'));
-    log.scrollTop = log.scrollHeight;
+    report(kind, text, [...phases, text].join('\n'));
     sync();
   }
-  accept.onclick = () => {
-    if (!pending) return;
-    pending(true);
-    uploadProgress(0, 'Loading the ESP32 flasher…');
-  };
-  cancel.onclick = () => {
-    if (pending) uploadResult('cancelled', 'Upload cancelled. No firmware was written.');
-  };
-  window.addEventListener('keydown', event => {
-    if (pending && event.key === 'Escape') {
-      event.preventDefault();
-      cancel.click();
-    }
-  });
   async function check(launch) {
     if (uploading) return;
-    if (panel.hasAttribute('data-upload')) clear();
+    clear();
     const source = editor.value;
     const program = get('esp-program').dataset.program;
     const sketch = window.picoCatalog.arduino.examples[18].find(item => item.program === program);
@@ -139,7 +113,7 @@ export function cameraCode({ run, stop, supported }) {
       }
       if (current !== job) return;
       report('busy', 'Checking ESP32-S3 firmware…');
-      const { verifyFirmware } = await import('./flash.js?v=s3-only-1');
+      const { verifyFirmware } = await import('./flash.js?v=s3-terminal-1');
       await verifyFirmware(undefined, image, program);
       if (current !== job || source !== editor.value) return;
       built = {source, image};
@@ -223,7 +197,7 @@ export function cameraCode({ run, stop, supported }) {
   }, true);
   if (active()) sheetChanged();
   return {
-    logLine, confirmUpload, uploadProgress, uploadResult,
+    logLine, beginUpload, uploadProgress, uploadResult,
     update(hasPort, working, isNative) {
       const changed = connected !== hasPort;
       connected = hasPort;

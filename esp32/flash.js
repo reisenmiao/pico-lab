@@ -1,5 +1,5 @@
 import { ESPLoader, Transport, ESPRESSIF_VID } from './vendor/esptool-js-0.7.1.js';
-import { isNativePort } from './serial.js?v=s3-only-1';
+import { isNativePort } from './serial.js?v=s3-terminal-1';
 
 function usbDisconnected() {
   return new Error('USB Serial/JTAG disconnected. Wait for the port to return, then reconnect and retry Upload.');

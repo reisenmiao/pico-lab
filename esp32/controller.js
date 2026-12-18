@@ -1,7 +1,7 @@
-import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-only-1';
+import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-terminal-1';
 import { saveForReload, takeReloadSession, previouslySelectedPort } from './reconnect.js?v=s3-reload-1';
 import { Aim } from './aim.js?v=s3-otg-1';
-import { cameraCode } from './code-sheet.js?v=s3-only-1';
+import { cameraCode } from './code-sheet.js?v=s3-terminal-1';
 import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
 import { focusAid } from './focus.js?v=s3-otg-1';
 
@@ -63,7 +63,7 @@ function update() {
   el('panel').classList.toggle('camera-only', only);
   el('heading').textContent = only ? 'USB camera' : 'ESP32-S3 Controller';
   el('check').title = only ? 'Check camera connection' : 'Check USB and iPhone pairing';
-  upload.title = only ? 'Upload Camera only' : 'Upload iPhone controls';
+  upload.title = 'Replace the board program with the bundled ' + (only ? 'Camera only' : 'iPhone controls') + ' firmware';
   el('save').disabled = !only || !photo || busy;
   if (only) {
     const dimensions = photo ? [aim.full.width, aim.full.height] : [];
@@ -247,7 +247,6 @@ function linkFailure(reason) {
   const selected = port;
   const retry = state && isNativePort(selected?.getInfo()) && !recovering &&
     !flashing && performance.now() - lastRecovery > 15000;
-  if (!el('upload-confirm').hidden) codeSheet.uploadResult('error', reason + ' Upload cancelled.');
   const released = disconnect(reason);
   if (!retry) {
     message(reason + (selected ? ' ' + heatAdvice : ''), true);
@@ -346,6 +345,7 @@ setInterval(() => {
 function preventLeave(event) { event.preventDefault(); event.returnValue = true; }
 upload.onclick = () => uploadProgram();
 function uploadProgram(app) {
+  if (!port || task || flashing) return;
   const program = el('program').dataset.program;
   const name = program === 'camera' ? 'Camera only' : 'iPhone controls';
   stopLive();
@@ -353,14 +353,9 @@ function uploadProgram(app) {
   return run(async (check, signal) => {
     const info = port.getInfo();
     const native = isNativePort(info);
-    const firmware = app ? 'the sketch compiled locally from the Code sheet' : 'the bundled Chapter 18 firmware. Editor changes are excluded';
-    const usb = [info.usbVendorId, info.usbProductId].map(n => n?.toString(16).padStart(4,'0')).join(' / ');
-    if (!await codeSheet.confirmUpload(
-      'Upload ' + name + '. Confirm the selected programmer' + (info.usbVendorId ? ' (' + usb + ')' : '') +
-      ' is connected to the ' + (native ? 'left OTG' : 'right TTL') + ' port of your ESP32-S3-CAM N16R8. Upload replaces its program with ' + firmware +
-      '. Keep USB connected until verification finishes.' + (native ? '' : ' Then move the same cable to OTG for video and controls.'),
-      signal)) return;
     check();
+    const source = app ? 'compiled sketch' : 'bundled firmware';
+    if (!codeSheet.beginUpload(name + ' · ' + source + ' · ' + (native ? 'OTG' : 'TTL'))) return;
     flashing = true;
     window.addEventListener('beforeunload', preventLeave);
     state = null;
@@ -368,7 +363,7 @@ function uploadProgram(app) {
     update();
     let verified = false;
     try {
-      const {flash} = await import('./flash.js?v=s3-only-1');
+      const {flash} = await import('./flash.js?v=s3-terminal-1');
       check();
       await board?.close();
       check();

@@ -5,6 +5,11 @@
 #esp-upload svg {width:17px}
 #esp-upload:enabled:hover,.top #esp-connect:enabled:hover {background:white;color:var(--ink)}
 #esp-upload:disabled {opacity:.65}
+#esp-examples {display:none}
+.esp32-lesson #esp-examples {display:grid;gap:.45rem;margin-top:1rem;padding-top:1rem;border-top:1px solid #d5e0dc}
+#esp-examples h3 {margin:0;font-size:1rem}
+#esp-examples a {color:#1a594b}
+#esp-examples p {margin:0;color:#415c59;font-size:.9rem;line-height:1.45}
 .esp32-lesson .lesson-heading {display:flex;flex-wrap:wrap;align-items:center;gap:.24rem 1rem}
 .esp32-lesson #kicker {flex-basis:100%;margin:0}
 #esp-program {display:flex;padding:2px;gap:2px;border-radius:8px;border:1px solid #b9cdc5;background:#edf3ef}
@@ -151,17 +156,13 @@
 #esp-dialog h2 {font-size:1.4rem;line-height:1.23}
 #esp-dialog p {overflow-wrap:anywhere}
 #esp-dialog form {justify-content:flex-end;gap:8px;margin-top:1.4rem}
-#build-result[data-state="confirm"] {max-height:58cqh}
-#build-result[data-upload]:is([data-state="confirm"],[data-state="success"]) [role="status"] {color:var(--lime)}
+#sketch-tools[data-esp32] ~ #build-result {overflow:visible;max-height:none}
+#sketch-tools[data-esp32] ~ #build-result .build-line {flex-wrap:nowrap}
+#build-result[data-upload][data-state="success"] [role="status"] {color:var(--lime)}
 #build-result[data-state="warning"] [role="status"] {color:#ffd69b}
-#esp-upload-detail {margin:.45rem 0 .65rem;font-size:.86rem;line-height:1.45;overflow-wrap:anywhere}
-#esp-upload-confirm div {display:flex;flex-wrap:wrap;gap:.45rem}
-#esp-upload-confirm button {padding:.45rem .8rem;border:1px solid #819990;border-radius:.4rem;background:transparent;color:inherit;font-size:.85rem;font-weight:600;line-height:1.3}
-#esp-upload-confirm #esp-confirm-upload {background:var(--lime);color:var(--ink);border-color:var(--lime)}
-#esp-upload-confirm button:hover {border-color:white}
-#esp-upload-confirm button:focus-visible {outline:2px solid white;outline-offset:2px}
+#code .esp-terminal-title {color:var(--lime)}
+#code .esp-terminal-output {color:#c1d9d4}
 #esp-progress {display:block;width:100%;height:.65rem;accent-color:var(--lime);margin:.45rem 0 0}
-#build-result[data-upload] pre {max-height:min(10em,21cqh);overflow:auto;color:#bed3cc}
 #esp-review {display:block;max-height:42dvh;max-width:100%;margin:1em auto 0}
 @container controller (max-width:610px) {
   #esp-panel {padding:13px;gap:10px}

@@ -313,7 +313,7 @@
     }
     const figure = circuits[track.value][chapter];
     const s3 = figure === 'esp32-s3-camera-usb';
-    const src = s3 ? 'assets/circuits/esp32-s3-camera-usb.svg?v=s3-only-1'
+    const src = s3 ? 'assets/circuits/esp32-s3-camera-usb.svg?v=s3-terminal-1'
       : wiring ? timerAsset('assets/circuits/' + wiring.circuit)
       : figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
       : figure === 'arduino-battery-power'
@@ -338,7 +338,7 @@
     get('circuit-title').textContent = wiring ? 'Timer phone lock · ' + wiring.label + ' wiring' : subject;
     let note = '';
     if (s3 && cameraOnly()) {
-      note = 'For the diymore ESP32-S3-CAM N16R8 with OV5640, connect one USB-C data cable to the left OTG port below RST. Leave TTL empty. Select Espressif USB JTAG/serial, then choose Upload and confirm on Code. The preview stays paused until you start it.';
+      note = 'For the diymore ESP32-S3-CAM N16R8 with OV5640, connect one USB-C data cable to the left OTG port below RST. Leave TTL empty. Select Espressif USB JTAG/serial, then choose Upload to replace the board program. Follow progress in the terminal after the sketch. The preview stays paused until you start it.';
     } else if (s3) {
       note = 'Connect one USB-C data cable to the left OTG port below RST. Leave TTL empty. Choose Connect ESP32, select Espressif USB JTAG/serial and choose Upload. Keep the same cable connected for live video. Pair Pico Lab Mouse in iPhone AssistiveTouch for both mouse and keyboard.';
     } else if (wiring) {
@@ -458,7 +458,7 @@
   function download(label, file, originalName) {
     const link = document.createElement('a');
     link.textContent = label;
-    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino|png|py)$/i.test(file) ? '?v=s3-only-1' : '');
+    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino|png|py)$/i.test(file) ? '?v=s3-terminal-1' : '');
     if (originalName) link.download = originalName;
     else { link.target = '_blank'; link.rel = 'noopener'; }
     get('downloads').append(link);
@@ -475,6 +475,7 @@
     }
     let sheetParts = [], activeSketch = '';
     let consoleOutput = { open: false }, followLast = false;
+    let espTerminal = '', returnPage = 0;
     let measuredText = '', measuredSize = '', readingOffset;
     const drafts = new Map();
     let fileKey = '', editing = false, storedLocally = true;
@@ -556,6 +557,7 @@
         }
         const node = document.createElement(part.kind);
         node.textContent = visible;
+        if (part.className) node.className = part.className;
         if (part.divider) {
           node.textContent = '';
           node.className = 'output-divider';
@@ -571,6 +573,14 @@
     function paginate(source, reveal) {
       sheetParts = [{ text: source }];
       let messageStart = source.length;
+      // Measure output together with the sketch. Even a long USB log uses
+      // the same line wrapping, page controls and reading position as code.
+      if (espTerminal) {
+        sheetParts[0].text = source.trimEnd() + '\n\n';
+        sheetParts.push({ text: '-', kind: 'span', divider: true }, { text: '\n' },
+          { text: 'Terminal\n', kind: 'span', className: 'esp-terminal-title' },
+          { text: espTerminal, kind: 'span', className: 'esp-terminal-output' });
+      }
       if (consoleOutput.open) {
         if (sheetParts.length === 1) sheetParts[0].text = source.trimEnd();
         sheetParts.push({ text: '\n\n' }, { text: '-', kind: 'span', divider: true }, { text: '\n' });
@@ -700,6 +710,24 @@
       if (file && displayedExample && file !== displayedExample) turnPage(isCode ? code : blocks, 1);
       displayedExample = file;
     }
+    if (!prefix) window.addEventListener('esp-terminal', ({ detail }) => {
+      if (detail.reveal) {
+        returnPage = chunk;
+        followLast = true;
+        if (editing) {
+          setEditing(false);
+          code.hidden = false;
+        }
+      } else if (!detail.text) {
+        // Dismiss returns to the sketch unless the reader turned back already.
+        if (followLast) chunk = returnPage;
+        followLast = false;
+      }
+      espTerminal = detail.text;
+      if (fileKey && !pane.hidden && !code.hidden && get('sketch-tools').hasAttribute('data-esp32')) {
+        paginate(editor.value);
+      }
+    });
     window.addEventListener('pico-console-output', ({ detail }) => {
       consoleOutput = detail.pane === pane.id ? detail : { open: false };
       const reveal = consoleOutput.open && detail.reveal;
@@ -790,8 +818,8 @@
     // Hiding Code during a transfer leaves its progress and result intact.
     if (file || espControl.hidden || !get('sketch-tools').hasAttribute('data-esp32')) displayExample(file);
     displaySweep(sweep);
-    const imagePath = cameraOnly() ? base + 'esp32/camera-only.webp?v=s3-only-1'
-      : timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-only-1');
+    const imagePath = cameraOnly() ? base + 'esp32/camera-only.webp?v=s3-terminal-1'
+      : timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-terminal-1');
     const kit = isKitLesson();
     const manual = manuals[track.value];
     sheet.hidden = kit;
