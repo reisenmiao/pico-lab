@@ -1,6 +1,8 @@
-import { BAUD_RATE, CameraSerial } from './serial.js?v=s3-tap-1';
-import { Aim } from './aim.js?v=s3-tap-1';
-import { cameraCode } from './code-sheet.js?v=s3-code-2';
+import { BAUD_RATE, CameraSerial } from './serial.js?v=s3-keys-1';
+import { Aim } from './aim.js?v=s3-keys-1';
+import { cameraCode } from './code-sheet.js?v=s3-keys-1';
+import { keyboardPanel } from './keyboard-panel.js?v=s3-keys-1';
+import { focusAid } from './focus.js?v=s3-keys-1';
 
 const el = id => document.getElementById('esp-' + id);
 const connect = el('connect'), upload = el('upload'), dialog = el('dialog');
@@ -11,9 +13,11 @@ const supported = Boolean(window.isSecureContext && navigator.serial?.requestPor
 const offline = () => !supported ? 'Open this chapter in desktop Chrome or Edge over HTTPS or localhost for USB access.'
   : 'Connect the right USB-C port marked TTL to your computer. Leave OTG empty.';
 const pair = 'Pair Pico Lab Mouse in iPhone AssistiveTouch. Keep Dwell Control off.';
-const ready = 'Mouse ready. Use the arrows or click in Live video after measuring.';
+const ready = 'Choose Mouse or Keyboard below the preview.';
 let port, board, state, task, generation = 0, flashing = false;
-let live = false, freshFrame = false, frameRequest, frameTimer, statusPoll, streamId = 0;
+let live = false, freshFrame = false, frameRequest, frameTimer, statusPoll, typingFrame, streamId = 0;
+const keyboard = keyboardPanel(el, run, () => state && board, () => typingFrame?.());
+const focus = focusAid(aim, el('focus'), el('sharpness'), update);
 const codeSheet = cameraCode({
   supported,
   stop: () => disconnect('Controller stopped. USB released.'),
@@ -33,10 +37,12 @@ function update() {
   const mouse = state === 'READY';
   const photo = Boolean(aim.full);
   codeSheet.update(!!port, busy);
+  keyboard.update(busy);
+  focus.update(busy);
   el('usb').textContent = state ? 'USB ready' : port ? 'USB selected' : 'USB offline';
-  el('ble').textContent = mouse ? 'iPhone paired' : state ? 'Pair iPhone' : 'iPhone offline';
+  el('ble').textContent = mouse ? 'iPhone paired' : keyboard.ready ? 'Keyboard paired' : state ? 'Pair iPhone' : 'iPhone offline';
   el('usb').classList.toggle('online', !!state);
-  el('ble').classList.toggle('online', mouse);
+  el('ble').classList.toggle('online', mouse || keyboard.ready);
   connect.textContent = port ? 'Disconnect' : 'Connect ESP32';
   connect.disabled = busy || !supported;
   connect.title = !supported ? offline() : port ? 'Release the USB port'
@@ -54,20 +60,22 @@ function update() {
   el('live').disabled = !state || (!live && busy);
   el('live').textContent = live ? 'Pause' : 'Live video';
   el('live').setAttribute('aria-pressed', String(live));
-  aim.liveClick = live && mouse && freshFrame && aim.pointer && aim.scale && !aim.measuring ? clickLive : null;
-  aim.busy = busy || (live && (!freshFrame || (!!aim.box && !mouse)));
+  aim.liveClick = live && mouse && freshFrame && aim.pointer && aim.scale && !aim.measuring && !aim.inspecting ? clickLive : null;
+  aim.busy = busy || aim.inspecting || (live && (!freshFrame || (!!aim.box && !mouse)));
   if (aim.busy) aim.start = null;
   el('image').classList.toggle('direct', !!aim.liveClick);
-  el('image').setAttribute('aria-label', aim.liveClick ? 'Click the live video to tap the iPhone.'
+  el('image').setAttribute('aria-label', aim.inspecting ? 'Magnified centre. Click Focus again to exit.'
+    : aim.liveClick ? 'Click the live video to tap the iPhone.'
     : 'Camera view. Drag to crop the screen or mark the pointer.');
-  el('instruction').textContent = live && !freshFrame ? 'Waiting for the camera…'
+  el('instruction').textContent = aim.inspecting ? 'Aim at small text. Adjust the camera distance for a higher score. Tap Focus again to exit.'
+    : live && !freshFrame ? 'Waiting for the camera…'
     : live && aim.box && !mouse ? 'Pair the iPhone to measure the pointer and click in the video.' : !photo && aim.box
     ? 'Capture again to use the same crop. Keep the camera and phone still.' : aim.instruction;
   el('scale').textContent = aim.scale ? aim.scale.toFixed(2) + ' px / count' : '';
   for (const button of [...arrows, el('click'), el('step')]) button.disabled = busy || !mouse;
   el('measure').disabled = aim.busy || !mouse || !aim.pointer || !!aim.measuring;
   el('move').hidden = live;
-  el('move').disabled = busy || !mouse || !aim.pointer || !aim.scale || !aim.target;
+  el('move').disabled = aim.busy || !mouse || !aim.pointer || !aim.scale || !aim.target;
   el('mark').hidden = !aim.pointer && !aim.measuring;
   el('mark').disabled = busy;
   el('find').disabled = busy || live || !aim.box || !el('label').value.trim() || !el('pair').value;
@@ -165,6 +173,7 @@ async function handshake(check, afterUpload = false) {
       : 'USB selected. Choose Upload to install the Chapter 18 firmware, or press RST and check with ↻.');
   } else {
     message((afterUpload ? 'Upload complete. ' : '') + (state === 'READY' ? ready : pair));
+    await keyboard.poll(check);
   }
 }
 
@@ -209,6 +218,7 @@ function refresh(quiet = false) {
     }
     if (next !== state || !quiet) message(next === 'READY' ? ready : pair);
     state = next;
+    await keyboard.poll(check);
   }, quiet);
 }
 el('check').onclick = () => refresh();
@@ -244,9 +254,10 @@ function uploadProgram(app) {
     dialog.onclose = null;
     dialog.showModal();
     state = null;
+    keyboard.update(true);
     aim.reset();
     try {
-      const {flash} = await import('./flash.js?v=s3-code-2');
+      const {flash} = await import('./flash.js?v=s3-keys-1');
       check();
       await board?.close();
       check();
@@ -282,6 +293,7 @@ function clearPoints() {
 function stopLive() {
   if (!live) return;
   live = false;
+  typingFrame = undefined;
   aim.start = null;
   streamId++;
   clearTimeout(frameTimer);
@@ -305,10 +317,16 @@ function startLive() {
   function schedule(delay) {
     if (session === streamId) frameTimer = setTimeout(next, delay);
   }
-  async function next() {
+  // A text transfer owns the UART. It can request a frame between keystrokes
+  // without starting another timer or allowing overlapping serial readers.
+  typingFrame = () => next(true);
+  async function next(betweenKeys = false) {
     if (session !== streamId) return;
     if (el('pane').hidden || document.hidden || !state) { stopLive(); return; }
-    if (task || frameRequest || statusPoll) { schedule(60); return; }
+    if ((task && !betweenKeys) || frameRequest || statusPoll) {
+      if (!betweenKeys) schedule(60);
+      return;
+    }
     const source = board;
     try {
       const requested = performance.now();
@@ -317,7 +335,7 @@ function startLive() {
       if (session !== streamId) return;
       const received = performance.now();
       const image = await createImageBitmap(jpeg);
-      if (session !== streamId || source !== board || task) { image.close(); return; }
+      if (session !== streamId || source !== board || (task && !betweenKeys)) { image.close(); return; }
       if (!((image.width === 320 && image.height === 240) || (image.width === 1024 && image.height === 768))) {
         image.close();
         throw new Error('Unexpected image size. Check the Chapter 18 firmware.');
@@ -343,6 +361,7 @@ function startLive() {
         if (now - since >= 1200) { count = bytes = requestMs = 0; since = now; }
       }
       aim.setPhoto(image, true);
+      focus.sample();
       if (!freshFrame) {
         freshFrame = true;
         update();
@@ -356,15 +375,19 @@ function startLive() {
       }
     } finally {
       frameRequest = undefined;
-      schedule(12);
+      if (!betweenKeys) schedule(12);
     }
   }
   next();
 }
 el('live').onclick = () => live ? stopLive() : startLive();
-document.addEventListener('visibilitychange', () => { if (document.hidden) stopLive(); });
+function pauseController() {
+  keyboard.cancel();
+  stopLive();
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauseController(); });
 new MutationObserver(() => {
-  if (el('pane').hidden) stopLive();
+  if (el('pane').hidden) pauseController();
 }).observe(el('pane'), { attributes:true, attributeFilter:['hidden'] });
 
 async function capture(check) {

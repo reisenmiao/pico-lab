@@ -59,14 +59,44 @@
 #esp-hint {font-size:.92em;max-width:34ch;text-wrap:balance}
 #esp-image {position:absolute;width:auto;height:auto;max-height:100%;max-width:100%;touch-action:none;cursor:crosshair}
 #esp-image.direct {cursor:pointer}
+#esp-image.magnified {transform:scale(2);cursor:default}
+#esp-sharpness {
+  position:absolute;bottom:9px;z-index:1;pointer-events:none;
+  background:#102e31ec;color:white;font:600 .85em/1.35 Consolas,monospace;
+  border-radius:5px;padding:5px 9px;white-space:nowrap
+}
 #esp-live-status {position:absolute;z-index:1;top:10px;left:10px;display:flex;align-items:center;gap:7px;background:#102e31e6;color:white;font:600 .85em/1.3 Consolas,monospace;padding:5px 9px;border-radius:5px;pointer-events:none}
 #esp-live-status::before {content:"";width:7px;height:7px;border-radius:50%;background:var(--lime)}
 .esp-tools button {flex:1;white-space:nowrap;min-width:0}
 #esp-panel .esp-camera button {color:#fff;border-color:#587070;background:#244346}
-#esp-panel #esp-live {background:var(--lime);color:var(--ink);border-color:var(--lime)}
+#esp-panel #esp-live,#esp-panel #esp-focus[aria-pressed=true] {background:var(--lime);color:var(--ink);border-color:var(--lime)}
 .esp-options {min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap) calc(1.5 * var(--gap));align-items:start}
+.esp-inputs,#esp-key-panel {grid-column:1/-1}
+.esp-inputs [role=group] {
+  display:flex;padding:2px;gap:2px;border-radius:8px;
+  border:1px solid #b9cdc5;background:#edf3ef
+}
+#esp-panel .esp-inputs button {
+  display:flex;align-items:center;justify-content:center;gap:.45em;
+  border:1px solid transparent;padding:.42em .88em;background:transparent;
+  color:#325451;font-size:.92em;border-radius:6px
+}
+.esp-inputs svg {width:1.15em;height:1.15em;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#esp-panel .esp-inputs [aria-pressed=true] {color:var(--ink);background:var(--lime);border-color:#b3ca58}
+.esp-inputs label {display:flex;align-items:center;gap:.65em;font-size:.93em;color:#395b57}
+#esp-key-panel {display:grid;gap:.65em;min-width:0}
+.esp-compose {display:flex;gap:.55em}
+#esp-text {
+  flex:1;min-width:0;resize:none;padding:.55em .75em;font:inherit;line-height:1.4;
+  color:var(--ink);border:1px solid #b1c6be;border-radius:6px
+}
+#esp-text:focus-visible {outline:2px solid #008268;outline-offset:1px}
+#esp-panel .esp-compose button {background:var(--ink);color:white;min-width:6.7em;border-color:var(--ink)}
+#esp-keys {display:grid;grid-template-columns:1.2fr 1.15fr 1.65fr repeat(4,1fr) 1.3fr 1.55fr;gap:.35em}
+#esp-panel #esp-keys button {padding:.52em 0;min-width:0;background:#f3f7f5}
+#esp-panel #esp-key-status {font-size:.89em}
 .esp-manual {display:grid;gap:.65em}
-#esp-panel #esp-step {font-weight:500;font-size:.88em;padding:.37em .55em}
+#esp-panel :is(#esp-step,#esp-layout) {font-weight:500;font-size:.96em;padding:.37em .55em}
 .esp-mouse {gap:.75em}
 #esp-pad {display:grid;grid-template-columns:repeat(3,1fr);justify-items:center;align-items:center;gap:4px;flex-shrink:0}
 #esp-pad svg {width:1.55em;color:#287265}
@@ -83,6 +113,7 @@
 #esp-panel button:enabled:hover,#esp-accept:hover {box-shadow:inset 0 0 0 2px #399887}
 #esp-panel button:enabled:active {transform:translateY(1px)}
 #esp-panel details[open] {grid-column:1/-1}
+#esp-ai[hidden]+#esp-help {grid-column:1/-1}
 #esp-panel details {border-top:1px solid #d5e0dc;padding-top:var(--gap)}
 .esp-aim,#esp-panel details[open]>*:not(summary) {margin:0}
 .esp-aim {display:grid;gap:.72em;min-width:0}
@@ -117,17 +148,34 @@
   .esp-title {padding-right:21px}
   .esp-mouse {gap:5px}
   #esp-panel #esp-pad button {width:clamp(23px,6.6cqw,29px)}
-  #esp-panel .esp-camera button {font-size:clamp(10px,3.15cqw,12px);padding-inline:1px}
-  #esp-panel #esp-step {padding:.25em}
+  #esp-panel .esp-camera button {font-size:clamp(10px,2.95cqw,12px);padding-inline:1px}
+  #esp-panel .esp-camera :is(#esp-live,#esp-reset) {flex:1.28}
+  #esp-panel :is(#esp-step,#esp-layout) {padding:.25em}
+  #esp-panel .esp-inputs button {padding:.42em .6em}
+  #esp-panel #esp-keys {gap:.22em}
+  #esp-panel .esp-compose button {min-width:5.7em}
   .esp-aim .esp-tools button {flex:auto}
   #esp-panel .esp-mouse p {font-size:.85em}
   #esp-panel #esp-click {padding:.6em 0}
 }
 @container controller (max-width:340px) {
-  .esp-options {grid-template-columns:minmax(0,1fr)}
-  .esp-workspace {grid-template-rows:minmax(180px,1fr) auto}
-  .esp-aim {border-top:1px solid #d5e0dc;padding-top:var(--gap)}
-  #esp-panel #esp-pad button {width:34px}
+  .esp-inputs svg {display:none}
+  #esp-panel .esp-inputs button {padding-inline:.4em}
+  .esp-tools {gap:3px}
+  #esp-panel {--gap:5px;gap:5px;padding:7px}
+  #esp-panel #esp-status {padding:.37em .6em;font-size:.86em}
+  .esp-workspace {grid-template-rows:minmax(112px,1fr) auto}
+  .esp-heading,.esp-mouse {flex-wrap:wrap}
+  .esp-mouse {justify-content:center}
+  #esp-panel #esp-click {padding:.25em .6em}
+  .esp-aim {gap:4px}
+  .esp-aim .esp-tools {flex-wrap:wrap}
+  #esp-panel .esp-aim .esp-tools button {padding:.3em}
+  .esp-compose textarea {height:3.3em}
+  #esp-key-panel {gap:4px}
+  #esp-panel #esp-keys button {padding:.32em 0}
+  #esp-live-status {top:3px;left:3px;padding:2px 4px}
+  #esp-sharpness {bottom:3px;padding:2px 4px}
 }
 @media (max-height:590px) {
   .esp32-lesson .viewer:not(.split):has(#esp-pane:not([hidden])) {grid-template-rows:minmax(410px,1fr);overflow:auto}

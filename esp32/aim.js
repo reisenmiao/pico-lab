@@ -110,6 +110,7 @@ export class Aim {
   draw(end) {
     const ctx = this.canvas.getContext('2d');
     ctx.drawImage(this.photo, 0, 0);
+    if (this.inspecting) return;
     const unit = Math.max(.6, this.photo.width / 550);
     if (end) {
       ctx.lineWidth = 2 * unit;

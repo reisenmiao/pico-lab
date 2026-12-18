@@ -322,7 +322,7 @@
     get('circuit-title').textContent = wiring ? 'Timer phone lock · ' + wiring.label + ' wiring' : subject;
     let note = '';
     if (s3) {
-      note = 'Connect the right TTL port below BOOT to your computer with a USB-C data cable. Leave OTG empty. Choose Connect ESP32, select the serial port, then choose Upload. Keep USB connected for Controller. Pair Pico Lab Mouse on your iPhone via AssistiveTouch.';
+      note = 'Connect the right TTL port below BOOT to your computer with a USB-C data cable. Leave OTG empty. Choose Connect ESP32, select the serial port, then choose Upload. Keep USB connected for Controller. Pair Pico Lab Mouse on your iPhone via AssistiveTouch. The same device provides keyboard input.';
     } else if (wiring) {
       note = 'Use the ' + wiring.label + ' firmware. Open the Pico Controller sheet to set the clock and daily unlock times over USB. While unlocked, double-tap B1 to cycle through Normal, Set time and Period. Hold B1 for 2 seconds to toggle Test. Tap B1 to select a field and B2/B3 to adjust it. B4 saves the clock or starts a lock. While locked, B2 adds time in Normal and B3 puts the LCD to sleep. Press any button to wake it. In Test, tap B4 three times to unlock early.';
     } else if (figure === 'arduino-gearmotor') {
@@ -440,7 +440,7 @@
   function download(label, file, originalName) {
     const link = document.createElement('a');
     link.textContent = label;
-    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip)$/i.test(file) ? '?v=s3-tap-1' : '');
+    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino)$/i.test(file) ? '?v=s3-keys-1' : '');
     if (originalName) link.download = originalName;
     else { link.target = '_blank'; link.rel = 'noopener'; }
     get('downloads').append(link);
@@ -771,7 +771,7 @@
     material.hidden = !file || examples.length < 2;
     displayExample(file);
     displaySweep(sweep);
-    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-tap-1');
+    const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-keys-1');
     const kit = isKitLesson();
     const manual = manuals[track.value];
     sheet.hidden = kit;
@@ -874,7 +874,7 @@
     data = window.picoCatalog[track.value];
     base = 'assets/' + track.value + '/';
     labels = ['Introduction & setup', ...(track.value === 'piper' ? piper : names)];
-    if (track.value === 'arduino') labels.push('Servo angle on the LCD', null, 'Timer phone lock', 'Power the Pico from a battery', 'Run a DC gearmotor', 'ESP32-S3-CAM iPhone mouse');
+    if (track.value === 'arduino') labels.push('Servo angle on the LCD', null, 'Timer phone lock', 'Power the Pico from a battery', 'Run a DC gearmotor', 'ESP32-S3-CAM iPhone mouse & keyboard');
     nav.replaceChildren(); lesson.replaceChildren();
     labels.forEach((name,i) => {
       if (name === null) return;

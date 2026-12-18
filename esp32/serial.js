@@ -72,6 +72,21 @@ export class CameraSerial {
     return this.#request('HELLO');
   }
 
+  // The keyboard and mouse have separate BLE subscriptions. The controller
+  // checks KBD once before a sequence and waits for each key's own ACK.
+  async keyboardStatus() {
+    return this.#request('KBD');
+  }
+
+  async key(modifier, usage) {
+    const allowed = Number.isInteger(usage) &&
+      ((usage >= 4 && usage <= 56 && usage !== 50) || (usage >= 79 && usage <= 82));
+    if (![0, 2, 8, 10].includes(modifier) || !allowed) {
+      throw new RangeError('Unsupported keyboard key or modifier.');
+    }
+    await this.#request(`KEY ${modifier} ${usage}`);
+  }
+
   async snapshot() {
     return this.#request('SHOT');
   }
@@ -108,9 +123,13 @@ export class CameraSerial {
     if (!this.#writer || this.#closing || this.#failed) throw reconnect('Reconnect the ESP32-CAM.');
     if (this.#busy) throw new Error('Wait for the current board command to finish.');
     if (command !== 'HELLO' && !this.#identified) throw new Error('Check the Chapter 18 upload first.');
+    // Key codes reveal the typed text. Keep both directions private, even
+    // when an older or unexpected sketch echoes a command in an error.
+    const keyboard = command === 'KBD' || command.startsWith('KEY ');
+    const log = command !== 'FRAME' && !keyboard;
     this.#busy = true;
     try {
-      if (command !== 'FRAME') this.#log('> ' + command);
+      if (log) this.#log('> ' + command);
       await within(this.#writer.write(encoder.encode(command + '\n')), 2000);
       if (probe) {
         const state = await this.#probe(probe);
@@ -119,7 +138,11 @@ export class CameraSerial {
       }
       // The longest MOVE takes 200 BLE reports at 20 ms per report.
       const line = await this.#line(performance.now() + (command === 'HELLO' ? 2000 : 8000));
-      if (command !== 'FRAME') this.#log('< ' + line);
+      if (log) this.#log('< ' + line);
+      if (command === 'KBD' && line === 'ERR Bad command') return 'UNSUPPORTED';
+      if (keyboard && (line === 'ERR' || line.startsWith('ERR '))) {
+        throw new BoardError('Keyboard command failed. Check the keyboard connection on the iPhone.');
+      }
       if (line.startsWith('ERR ')) throw new BoardError(line.slice(4));
       if (command === 'HELLO') {
         const state = hello.exec(line)?.[1];
@@ -127,6 +150,9 @@ export class CameraSerial {
           this.#identified = true;
           return state;
         }
+      } else if (command === 'KBD') {
+        const state = /^KBD (READY|WAIT)$/.exec(line)?.[1];
+        if (state) return state;
       } else if (command === 'SHOT' || command === 'FRAME') {
         return await this.#photo(line);
       } else if (line === 'OK') return;
@@ -136,7 +162,7 @@ export class CameraSerial {
       // Delayed data could otherwise be mistaken for the next command's reply.
       this.#failed = true;
       if (error instanceof Timeout) throw reconnect('Serial timeout. Check the phone and reconnect the ESP32-CAM.');
-      if (error?.reconnect) throw error;
+      if (error?.reconnect && !keyboard) throw error;
       throw reconnect('USB communication failed. Reconnect the ESP32-CAM.');
     } finally {
       this.#busy = false;

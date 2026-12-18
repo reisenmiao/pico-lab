@@ -68,7 +68,7 @@ export function cameraCode({ run, stop, supported }) {
       }
       if (current !== job) return;
       report('busy', 'Checking ESP32-S3 firmware…');
-      const { verifyFirmware } = await import('./flash.js?v=s3-code-2');
+      const { verifyFirmware } = await import('./flash.js?v=s3-keys-1');
       await verifyFirmware(undefined, image);
       if (current !== job || source !== editor.value) return;
       built = {source, image};

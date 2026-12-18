@@ -21,8 +21,8 @@ const startupImages = [
 ];
 const bundledApp = {
   file: 's3/camera-mouse.bin', address: 0x10000,
-  sha256: '8fb4967dd9050cf48b16ea09058132ed60cd85aa129e4bd499e0ccf1efed2556',
-  md5: '3603d19cc351b634ad5dfb4a769591b3'
+  sha256: 'c5fd6438c3e41b45c01ee9c212bfdb20f4321123243757c29c49f846c7a64c7a',
+  md5: '49f64fb3d0ddf32fe3ffbbdd58621a17'
 };
 const appPartitionSize = 3 * 1024 * 1024;
 

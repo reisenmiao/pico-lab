@@ -1,7 +1,7 @@
 // Pico Lab 18 | ESP32-S3-CAM N16R8 + OV2640 | Arduino ESP32 2.0.17
 // ESP32S3 Dev Module, 16 MB flash, QIO 80 MHz, 16M Flash (3MB APP/9.9MB FATFS),
 // OPI PSRAM, USB CDC On Boot disabled, Core Debug Level None.
-// Use the TTL USB-C port (CH340, UART0). The iPhone sees a Bluetooth mouse.
+// Use the TTL USB-C port (CH340, UART0). One BLE device provides mouse and keyboard.
 // Only the desktop helper talks to the vision API. No API key goes on this board.
 #include <Arduino.h>
 
@@ -22,12 +22,14 @@
 const char mouseName[] = "Pico Lab Mouse";
 BLECharacteristic* mouseInput;
 BLE2902* subscription;
+BLECharacteristic* keyboardInput;
+BLE2902* keyboardSubscription;
 volatile bool connected = false, advertiseAgain = false;
 bool cameraReady = false;
 
 // HID report 1 contains three button bits, five padding bits and two signed
 // relative axes. The BLE report reference carries the ID outside the payload.
-uint8_t mouseMap[] = {
+uint8_t reportMap[] = {
   0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x85, 0x01,  // Mouse
   0x09, 0x01, 0xA1, 0x00,                          // Pointer
   0x05, 0x09, 0x19, 0x01, 0x29, 0x03,              // Buttons 1 to 3
@@ -35,7 +37,19 @@ uint8_t mouseMap[] = {
   0x95, 0x01, 0x75, 0x05, 0x81, 0x03,              // Padding
   0x05, 0x01, 0x09, 0x30, 0x09, 0x31,              // X and Y
   0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x02, 0x81, 0x06,
-  0xC0, 0xC0
+  0xC0, 0xC0,
+
+  // Report 2 uses the standard eight-byte keyboard layout and one LED output byte.
+  0x05, 0x01, 0x09, 0x06, 0xA1, 0x01, 0x85, 0x02,  // Keyboard
+  0x05, 0x07, 0x19, 0xE0, 0x29, 0xE7,              // Eight modifier bits
+  0x15, 0x00, 0x25, 0x01, 0x75, 0x01, 0x95, 0x08, 0x81, 0x02,
+  0x75, 0x08, 0x95, 0x01, 0x81, 0x01,              // Reserved byte
+  0x05, 0x08, 0x19, 0x01, 0x29, 0x05,              // Keyboard LEDs
+  0x75, 0x01, 0x95, 0x05, 0x91, 0x02,
+  0x75, 0x03, 0x95, 0x01, 0x91, 0x01,
+  0x05, 0x07, 0x19, 0x00, 0x29, 0x65,              // Six key slots
+  0x15, 0x00, 0x25, 0x65, 0x75, 0x08, 0x95, 0x06, 0x81, 0x00,
+  0xC0
 };
 
 class PhoneConnection : public BLEServerCallbacks {
@@ -43,6 +57,7 @@ class PhoneConnection : public BLEServerCallbacks {
   void onDisconnect(BLEServer*) override {
     connected = false;
     subscription->setNotifications(false);
+    keyboardSubscription->setNotifications(false);
     advertiseAgain = true;
   }
 };
@@ -56,7 +71,7 @@ public:
     queued = status == SUCCESS_NOTIFY;
   }
 };
-ReportStatus delivery;
+ReportStatus delivery, keyboardDelivery;
 
 void startMouse() {
   BLEDevice::init(mouseName);
@@ -74,17 +89,25 @@ void startMouse() {
   mouseInput->setValue(neutral, sizeof(neutral));
   mouseInput->setCallbacks(&delivery);
   subscription = static_cast<BLE2902*>(mouseInput->getDescriptorByUUID(BLEUUID((uint16_t)0x2902)));
+  // HID reports share UUID 0x2A4D. Keep each characteristic and its own CCCD.
+  keyboardInput = hid->inputReport(2);
+  uint8_t noKeys[8] = {};
+  keyboardInput->setValue(noKeys, sizeof(noKeys));
+  keyboardInput->setCallbacks(&keyboardDelivery);
+  keyboardSubscription = static_cast<BLE2902*>(keyboardInput->getDescriptorByUUID(BLEUUID((uint16_t)0x2902)));
+  uint8_t leds = 0;
+  hid->outputReport(2)->setValue(&leds, 1);
   server->setCallbacks(new PhoneConnection());
   hid->manufacturer()->setValue("Pico Lab");  // Create the optional characteristic first.
-  hid->pnp(0x01, 0xE502, 0x1200, 0x0001);
+  hid->pnp(0x01, 0xE502, 0x1200, 0x0002);
   hid->hidInfo(0, 0x02);
-  hid->reportMap(mouseMap, sizeof(mouseMap));
+  hid->reportMap(reportMap, sizeof(reportMap));
   hid->startServices();
   hid->setBatteryLevel(100);  // USB powered
 
   BLEAdvertisementData data;
   data.setFlags(0x06);
-  data.setAppearance(0x03C2);  // Mouse
+  data.setAppearance(0x03C2);  // Keep the mouse appearance for AssistiveTouch.
   data.setCompleteServices(BLEUUID((uint16_t)0x1812));
   data.setName(mouseName);
   BLEDevice::getAdvertising()->setScanResponse(false);
@@ -160,6 +183,41 @@ bool mouseReady() {
   return connected && subscription->getNotifications();
 }
 
+bool keyboardReady() {
+  return connected && keyboardSubscription->getNotifications();
+}
+
+bool reportKeyboard(uint8_t modifier, uint8_t usage) {
+  // Always update the readable value, including a release during disconnect.
+  uint8_t bytes[8] = {modifier, 0, usage};
+  keyboardInput->setValue(bytes, sizeof(bytes));
+  if (!keyboardReady()) return false;
+  keyboardDelivery.queued = false;
+  keyboardInput->notify();
+  delay(20);
+  return keyboardDelivery.queued && keyboardReady();
+}
+
+bool tapKey(uint8_t modifier, uint8_t usage) {
+  if (!keyboardReady()) return false;
+  // The serial loop cannot start another command between press and release.
+  // Never replay a press, even if its delivery status is uncertain.
+  const bool pressed = reportKeyboard(modifier, usage);
+  bool released = reportKeyboard(0, 0);
+  for (int retry = 0; !released && keyboardReady() && retry < 2; ++retry) {
+    released = reportKeyboard(0, 0);
+  }
+  return pressed && released;
+}
+
+// Each field is a canonical, unsigned, one- or two-digit decimal number.
+bool keyNumber(const char*& p, uint8_t& value) {
+  if (*p < '0' || *p > '9') return false;
+  value = *p++ - '0';
+  if (value && *p >= '0' && *p <= '9') value = 10 * value + (*p++ - '0');
+  return true;
+}
+
 bool reportMouse(uint8_t buttons, int x, int y) {
   if (!mouseReady()) return false;
   uint8_t bytes[] = {buttons, (uint8_t)x, (uint8_t)y};
@@ -196,6 +254,22 @@ bool parseAxis(const char*& p, int& value) {
 void command(const char* line) {
   if (!strcmp(line, "HELLO")) {
     Serial.print(mouseReady() ? "CAM18 1 READY\n" : "CAM18 1 WAIT\n");
+    return;
+  }
+  if (!strcmp(line, "KBD")) {
+    Serial.print(keyboardReady() ? "KBD READY\n" : "KBD WAIT\n");
+    return;
+  }
+  if (!strncmp(line, "KEY ", 4)) {
+    const char* p = line + 4;
+    uint8_t modifier, usage;
+    if (!keyNumber(p, modifier) || *p++ != ' ' || !keyNumber(p, usage) || *p ||
+        !(modifier == 0 || modifier == 2 || modifier == 8 || modifier == 10) ||
+        !((usage >= 4 && usage <= 56 && usage != 50) || (usage >= 79 && usage <= 82))) {
+      Serial.print("ERR Invalid key\n");
+      return;
+    }
+    Serial.print(tapKey(modifier, usage) ? "OK\n" : "ERR Check keyboard pairing and input\n");
     return;
   }
   if (!strcmp(line, "SHOT")) {
@@ -246,6 +320,7 @@ void loop() {
       line[used] = '\0';
       if (invalid) Serial.print("ERR Bad command\n");
       else command(line);
+      memset(line, 0, sizeof(line));
       used = 0;
       invalid = false;
     } else if (used >= sizeof(line) - 1 || (c != '\r' && (c < 32 || c > 126))) {

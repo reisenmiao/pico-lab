@@ -26,9 +26,10 @@ function setup(t, respond) {
     closes: 0,
     async close() { this.closes++; }
   };
-  const board = new CameraSerial(port);
+  const log = [];
+  const board = new CameraSerial(port, line => log.push(line));
   t.after(() => board.close());
-  return { board, port, commands };
+  return { board, port, commands, log };
 }
 
 function quickTimeouts(t) {
@@ -96,11 +97,116 @@ test('unprogrammed board remains open for release and gets only HELLO', async t 
   assert.equal(await board.open(), null);
   assert.equal(port.closes, 0);
   await assert.rejects(board.snapshot(), /upload/);
+  await assert.rejects(board.keyboardStatus(), /upload/);
+  await assert.rejects(board.key(0, 4), /upload/);
   assert.deepEqual(commands, Array(5).fill('HELLO\n'));
   await Promise.all([board.close(), board.close()]);
   assert.equal(port.readable.locked, false);
   assert.equal(port.writable.locked, false);
   assert.equal(port.closes, 1);
+});
+
+test('keyboard readiness is independent of the mouse and queried only on demand', async t => {
+  let state = 'WAIT';
+  const { board, commands, log } = setup(t, (command, send) => {
+    if (command === 'HELLO\n') return send(wait);
+    if (command === 'KBD\n') return send('KB', 'D ', state, '\r', '\n');
+    send('OK\n');
+  });
+  assert.equal(await board.open(), 'WAIT');
+  assert.deepEqual(commands, ['HELLO\n']);
+  assert.equal(await board.keyboardStatus(), 'WAIT');
+  state = 'READY';
+  assert.equal(await board.keyboardStatus(), 'READY');
+  const keys = [[0, 4], [2, 49], [8, 51], [10, 56], [0, 79], [0, 80], [0, 81], [0, 82]];
+  for (const [modifier, usage] of keys) await board.key(modifier, usage);
+  assert.deepEqual(commands, ['HELLO\n', 'KBD\n', 'KBD\n',
+    'KEY 0 4\n', 'KEY 2 49\n', 'KEY 8 51\n', 'KEY 10 56\n',
+    'KEY 0 79\n', 'KEY 0 80\n', 'KEY 0 81\n', 'KEY 0 82\n']);
+  assert.deepEqual(log, ['> HELLO', '< CAM18 1 WAIT']);
+});
+
+test('mouse-only firmware can still click after rejecting KBD', async t => {
+  const { board, commands } = setup(t, (command, send) => {
+    if (command === 'KBD\n') return send('ERR Bad command\n');
+    send(command === 'HELLO\n' ? ready : 'OK\n');
+  });
+  await board.open();
+  assert.equal(await board.keyboardStatus(), 'UNSUPPORTED');
+  await board.click();
+  assert.deepEqual(commands, ['HELLO\n', 'KBD\n', 'HELLO\n', 'CLICK\n']);
+});
+
+test('key validation rejects modifiers, unsupported usages and malformed values before writing', async t => {
+  const { board, commands } = setup(t, (_, send) => send(ready));
+  await board.open();
+  const invalid = [undefined, null, NaN, 4.5, '8', '4\nCLICK', {}, Infinity, -1];
+  for (const modifier of [...invalid, 1, 3, 4, 9, 11, 64]) {
+    await assert.rejects(board.key(modifier, 4), RangeError);
+  }
+  for (const usage of [...invalid, 0, 3, 50, 57, 78, 83, 255]) {
+    await assert.rejects(board.key(0, usage), RangeError);
+  }
+  assert.deepEqual(commands, ['HELLO\n']);
+});
+
+test('keyboard errors stay private, do not retry and do not break later mouse probes', async t => {
+  const { board, commands, log } = setup(t, (cmd, send) => {
+    send(cmd === 'HELLO\n' ? ready : 'ERR private KEY 10 56\n');
+  });
+  await board.open();
+  for (const request of [() => board.keyboardStatus(), () => board.key(10, 56)]) {
+    await assert.rejects(request(), error => {
+      assert.match(error.message, /keyboard/i);
+      assert.doesNotMatch(error.message, /private|10|56/);
+      return true;
+    });
+  }
+  assert.equal(await board.status(), 'READY');
+  assert.deepEqual(commands, ['HELLO\n', 'KBD\n', 'KEY 10 56\n', 'HELLO\n']);
+  assert.deepEqual(log, ['> HELLO', '< CAM18 1 READY', '> HELLO', '< CAM18 1 READY']);
+});
+
+test('unexpected keyboard replies cannot pass as readiness or acknowledgement', async t => {
+  for (const [status, reply] of [[true, 'OK\n'], [true, ready], [true, 'KBD READY?\n'],
+    [false, 'KBD READY\n'], [false, 'KEY 10 56\n']]) {
+    const { board, commands, log } = setup(t, (cmd, send) => send(cmd === 'HELLO\n' ? ready : reply));
+    await board.open();
+    await assert.rejects(status ? board.keyboardStatus() : board.key(10, 56), { reconnect: true });
+    await assert.rejects(board.key(0, 4), { reconnect: true });
+    assert.deepEqual(commands, ['HELLO\n', status ? 'KBD\n' : 'KEY 10 56\n']);
+    assert.deepEqual(log, ['> HELLO', '< CAM18 1 READY']);
+  }
+});
+
+test('a failed USB write cannot echo key data into the log or the error message', async t => {
+  const { board, commands, log } = setup(t, (cmd, send) => {
+    if (cmd === 'HELLO\n') return send(ready);
+    throw Object.assign(new Error('private ' + cmd), { reconnect: true });
+  });
+  await board.open();
+  await assert.rejects(board.key(10, 56), error => {
+    assert.equal(error.reconnect, true);
+    assert.doesNotMatch(error.message, /private|KEY|10|56/);
+    return true;
+  });
+  assert.deepEqual(commands, ['HELLO\n', 'KEY 10 56\n']);
+  assert.deepEqual(log, ['> HELLO', '< CAM18 1 READY']);
+});
+
+test('a late acknowledgment cannot cause another key to be sent', async t => {
+  quickTimeouts(t);
+  let acknowledge;
+  const { board, commands, log } = setup(t, (cmd, send) => {
+    if (cmd === 'HELLO\n') return send(ready);
+    acknowledge = () => send('OK\n');
+  });
+  await board.open();
+  await assert.rejects(board.key(0, 4), /timeout/);
+  acknowledge();
+  await assert.rejects(board.key(0, 5), { reconnect: true });
+  assert.deepEqual(commands, ['HELLO\n', 'KEY 0 4\n']);
+  assert.deepEqual(log, ['> HELLO', '< CAM18 1 READY']);
 });
 
 test('a late boot reply survives a timed-out read and duplicate replies are drained', async t => {

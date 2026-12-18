@@ -38,12 +38,60 @@ not request a whole-chip erase. If automatic reset fails, hold BOOT (IO0),
 tap RST, then release BOOT while the uploader waits. Press RST with BOOT
 released if the camera does not start after verification.
 
+## Bluetooth mouse and keyboard
+
+The board advertises one Bluetooth device named **Pico Lab Mouse**. Pair
+it in iPhone Bluetooth settings and enable AssistiveTouch for the pointer.
+If the phone paired with a mouse-only version and the keyboard stays
+unavailable after updating, forget Pico Lab Mouse in Bluetooth settings
+and pair again so the phone can discover the new HID reports.
+
+The mouse and keyboard have separate notification subscriptions. Arduino
+ESP32 2.0.17 creates a report reference and a notification descriptor for
+each input. Both inputs use the same characteristic UUID, so the sketch
+retains each pointer from `inputReport()`. Report 1 carries three mouse
+bytes. Report 2 carries eight keyboard bytes and has a one-byte LED output.
+The report references carry the IDs outside the payloads.
+
+## Serial commands
+
+Use UART0 at 460800 baud. Send one ASCII command per line, ending with
+LF or CRLF. Read the complete reply before sending another command.
+
+| Command | Reply or action |
+| --- | --- |
+| `HELLO` | `CAM18 1 READY` or `CAM18 1 WAIT` for the mouse |
+| `KBD` | `KBD READY` or `KBD WAIT` for the keyboard |
+| `FRAME` | One 320 × 240 preview |
+| `SHOT` | One 1024 × 768 photo |
+| `MOVE dx dy` | Relative mouse motion, each axis from −1200 to 1200 |
+| `CLICK` | One left click |
+| `KEY modifier usage` | One key press and release, including any modifiers |
+
+Each image reply starts with `JPEG n` followed by LF and exactly `n` binary
+bytes. There is no trailing newline. The board discards the queued frame
+before capture and the first frame after a resolution change. It sends
+one image per request.
+
+For `KEY`, use unsigned decimal numbers with single spaces and no leading
+zeros. The modifier is 0 for none, 2 for left Shift, 8 for left GUI
+(Command on iPhone), or 10 for both. Allowed HID usage IDs are 4–56
+except 50, plus 79–82 for right, left, down and up. The phone's hardware
+keyboard layout determines the character. Select a US layout to match
+the course controls.
+
+Mouse and keyboard actions return `OK` when the Bluetooth stack accepts
+the reports. Check the effect on the phone. Failures return a line
+beginning with `ERR `. The sketch retries only the neutral keyboard report
+if needed, clears each command line and keeps no keystroke history.
+Avoid automatically resending a key after an error.
+
 ## Rebuild the bundled firmware
 
 Use Espressif's [Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/tree/2.0.17).
 Place the [source sketch](../assets/arduino/esp32/Project_18_S3_Camera_Mouse.ino)
 in a directory named `Project_18_S3_Camera_Mouse`. Its SHA-256 digest is
-`1274f7f7674d07510c2ccba7bf249c976b05ef9291c6014bb808bcda86337eae`.
+`e2e51c92ba4c8554ce20726a565aadc22a1841b53dfd62ffb846567b83f93290`.
 Select ESP32S3 Dev Module, 16 MB flash, QIO at 80 MHz, OPI PSRAM and the
 16 MB partition scheme with a 3 MB application and 9.9 MB FATFS.
 Disable USB CDC On Boot to keep serial communication on the TTL port.
@@ -57,6 +105,8 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM
 The bundled build used a staging sketch named `sketch.ino` and GCC's
 `-ffile-prefix-map` for C and C++ to omit local build paths. Timestamps
 and build paths can change the binary digest between builds.
+The bundled `camera-mouse.bin` contains 966,912 bytes with SHA-256
+`c5fd6438c3e41b45c01ee9c212bfdb20f4321123243757c29c49f846c7a64c7a`.
 
 Copy the following files into `firmware/s3/`.
 

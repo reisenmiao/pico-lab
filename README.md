@@ -81,7 +81,7 @@ sketch, rebuild `simulator/lock.wasm` with `python simulator/build.py`
 and Zig 0.13.0 on PATH. The test checks that Original and R2 continue to
 share program logic.
 
-## Chapter 18 · ESP32-S3-CAM iPhone mouse
+## Chapter 18 · ESP32-S3-CAM iPhone mouse and keyboard
 
 [Open the chapter](https://reisenmiao.github.io/pico-lab/?project=18) or
 [download the kit](assets/arduino/esp32/Project_18_Kit.zip).
@@ -96,7 +96,9 @@ Use Arduino IDE with ESP32 core 2.0.17 to upload your own edits.
 Start **Live video** to position the camera before pairing. Choose **Pause**
 to aim or **Capture** for a full-resolution still. Pair Pico Lab Mouse in
 iPhone AssistiveTouch and open the [Practice sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice).
-Rotate the live video upright, then drag across the screen to crop it.
+**Focus** magnifies the centre and shows a sharpness score. Adjust camera
+distance while looking at the same text. Exit Focus, rotate the live video
+upright, then drag across the screen to crop it.
 Mark the iPhone pointer, choose **Measure** and mark its new position.
 Tap the video to move and click immediately. If the pointer drifts, use
 **Mark pointer again**. If the badge shows 1024 x 768, **Upload** the
@@ -104,8 +106,13 @@ current firmware once for 320 x 240 previews. For optional AI targeting,
 run [the vision helper](assets/arduino/esp32/README.md) on your
 computer. The API key stays out of the web page.
 
-Run `node --test esp32/aim.test.mjs esp32/flash.test.mjs esp32/serial.test.mjs` to test the
-flasher and controller protocol with simulated USB devices.
+**Keyboard** uses the same Bluetooth device. Upload the updated firmware
+once. If necessary, forget Pico Lab Mouse on the iPhone and pair it again.
+Select a text field on the phone, match the US or German layout, then
+choose **Send text**. Use **Stop** to interrupt a transfer.
+
+Run `node --test esp32/aim.test.mjs esp32/flash.test.mjs esp32/serial.test.mjs esp32/keyboard.test.mjs`
+to test the flasher, key mapping and controller protocol with simulated USB devices.
 
 ## Checking the compiler
 

@@ -1,6 +1,6 @@
-# Pico Lab 18 · ESP32-S3-CAM iPhone mouse
+# Pico Lab 18 · ESP32-S3-CAM iPhone mouse and keyboard
 
-Use the OV2640 to photograph your own iPhone screen. Choose a target in the photo or ask a vision model for a suggestion. The browser can upload the camera firmware and control the iPhone pointer directly. You can also practise offline with the desktop app.
+Use the OV2640 to photograph your own iPhone screen. Choose a target in the photo or ask a vision model for a suggestion. The browser can upload the firmware, control the iPhone pointer and type in the selected text field. You can also practise offline with the desktop app.
 
 [Course chapter](https://reisenmiao.github.io/pico-lab/?project=18) · [Practice targets for iPhone](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice)
 
@@ -13,6 +13,21 @@ Use the OV2640 to photograph your own iPhone screen. Choose a target in the phot
 5. On the iPhone, enable **Settings → Accessibility → Touch → AssistiveTouch**, leave **Dwell Control** off and pair **Devices → Bluetooth Devices → Pico Lab Mouse**. See [Apple's pointer guide](https://support.apple.com/en-us/111775). Open the Practice targets on the phone.
 6. Start **Live video**, point the camera straight at the screen and use **Rotate** until it looks upright. Drag across the display to crop. Mark the grey iPhone pointer, choose **Measure**, then mark where the pointer moved. Nudge with an arrow if the pointer is hidden. Each tap on the cropped live video now moves the mouse and clicks once. **Click once** also works immediately at the current pointer.
 7. Use **Disconnect** to release USB. Next time, use **Connect ESP32** to resume. Browser control requires the computer and USB connection. Python is optional for manual control.
+
+## Focus the camera
+
+Remove any protective film. In **Live video**, choose **Focus** for a 2x magnified centre view. This is a local visual aid. It compares contrast around edges in the middle of the image. Keep the same small text in the centre and the lighting steady. Move the camera closer or farther away to find the clearest position. A higher score usually means sharper edges. Compare with **Best** only while viewing the same scene. Confirm with **Capture**.
+
+The standard OV2640 has no software focus control here. If the lens barrel turns freely, adjust it gently in small steps. Leave a stiff or glued lens alone. See the [ESP32-S3-CAM board guide](https://www.phippselectronics.com/support/esp32-s3-cam-ov2640-2mp-wifi-camera-development-board-users-guide/?seq_no=2). Tap **Focus** again to exit. If the camera moved, reset the crop with **Full frame** and measure again.
+
+## Use the iPhone keyboard
+
+1. **Upload** the keyboard firmware once. The existing Bluetooth name, **Pico Lab Mouse**, covers both inputs. If the keyboard stays unavailable after upgrading, forget Pico Lab Mouse in the iPhone Bluetooth settings and pair it again.
+2. Select a text field in Notes on the phone, either by touch or with the calibrated mouse. Choose **Keyboard** on the Controller. Match the US or German [hardware keyboard layout](https://support.apple.com/guide/iphone/add-or-change-keyboards-iph73b71eb/ios).
+3. Type or paste up to 240 characters. Choose **Send text** or press Ctrl+Enter. **Stop** finishes the current key and leaves the rest in the box. The arrow keys, Escape, Tab, Space, Backspace and Enter buttons work immediately. Return to **Mouse** to adjust the pointer.
+4. The US layout supports printable ASCII, tabs and line breaks. The German layout supports common punctuation, QWERTZ and German letters including umlauts. Some Option or AltGr symbols, dead keys, emoji and other scripts are unavailable. The entire text is checked before the first key goes out.
+
+The Controller sends key events over USB to the board. It keeps key data out of its serial console and sends no text to the AI helper. The optional desktop Python app provides mouse controls only.
 
 ## Click in the video
 
