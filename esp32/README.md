@@ -18,7 +18,18 @@ The controller checks for a camera reply before enabling controls. Live
 video stays paused. **Disconnect**, **Stop** or leaving Chapter 18 ends
 the session. To select a different board, use **Connect ESP32** again.
 
+A missed background status check gets one more HELLO. An isolated bad
+preview frame is skipped. Two consecutive bad frames pause video. If a
+transfer stalls or USB resets, the controller stops video, releases the
+old reader and briefly checks the same native port. It never switches
+ports, resumes video, or resends input or firmware on its own. Repeated
+interruptions within 15 seconds leave USB disconnected.
+
 ## Check and upload
+
+**Upload** and **Run** show confirmation, progress, the verification log
+and the final result on **Code**. Other sheets stay open. You can cancel
+before the write begins. The log stays available until dismissed.
 
 `verifyFirmware(progress)` checks the SHA-256 digest of each of the four
 bundled files in `firmware/s3/` without accessing a serial port.
@@ -78,6 +89,12 @@ coding. Hardware CDC transfers USB packets independently of that value.
 Send one ASCII command per line, ending with
 LF or CRLF. Read the complete reply before sending another command.
 
+The sketch reads and writes the native USB Serial/JTAG FIFO directly.
+It checks each write count, ends transfers with a short packet and gives
+up after 1.5 seconds without progress or 12 seconds in total. Keep debug
+output off and leave the Arduino Serial driver inactive on this port so
+that only one component handles the binary stream.
+
 | Command | Reply or action |
 | --- | --- |
 | `HELLO` | `CAM18 1 READY` or `CAM18 1 WAIT` for the mouse |
@@ -122,7 +139,7 @@ Avoid automatically resending a key after an error.
 Use Espressif's [Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/tree/2.0.17).
 Place the [source sketch](../assets/arduino/esp32/Project_18_S3_Camera_Mouse.ino)
 in a directory named `Project_18_S3_Camera_Mouse`. Its SHA-256 digest is
-`ef228ddd26e3011b5318ef0efa375f41530c5eed4183e70eef63b8a343da5701`.
+`df8ce743e3265c1ee2a795854719faf59da2f57de8b7023d0e3cd082bed84cbb`.
 Select ESP32S3 Dev Module, 16 MB flash, QIO at 80 MHz, OPI PSRAM and the
 16 MB partition scheme with a 3 MB application and 9.9 MB FATFS.
 Select Hardware CDC and JTAG, enable USB CDC On Boot and use the
@@ -137,8 +154,8 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM
 The bundled build used a staging sketch named `sketch.ino` and GCC's
 `-ffile-prefix-map` for C and C++ to omit local build paths. Timestamps
 and build paths can change the binary digest between builds.
-The bundled `camera-mouse.bin` contains 965,632 bytes with SHA-256
-`37d88d07968341272410f56424237e13b0455f3020d14132371ad451605fdfe6`.
+The bundled `camera-mouse.bin` contains 965,120 bytes with SHA-256
+`ce10f7a2eb65044fb9e09541bdee2188416e30b00077df231256a957d02e8f82`.
 
 Copy the following files into `firmware/s3/`.
 

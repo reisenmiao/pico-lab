@@ -128,7 +128,17 @@
 #esp-dialog h2 {font-size:1.4rem;line-height:1.23}
 #esp-dialog p {overflow-wrap:anywhere}
 #esp-dialog form {justify-content:flex-end;gap:8px;margin-top:1.4rem}
-#esp-dialog progress {accent-color:#087769;width:100%}
+#build-result[data-state="confirm"] {max-height:58cqh}
+#build-result[data-upload]:is([data-state="confirm"],[data-state="success"]) [role="status"] {color:var(--lime)}
+#build-result[data-state="warning"] [role="status"] {color:#ffd69b}
+#esp-upload-detail {margin:.45rem 0 .65rem;font-size:.86rem;line-height:1.45;overflow-wrap:anywhere}
+#esp-upload-confirm div {display:flex;flex-wrap:wrap;gap:.45rem}
+#esp-upload-confirm button {padding:.45rem .8rem;border:1px solid #819990;border-radius:.4rem;background:transparent;color:inherit;font-size:.85rem;font-weight:600;line-height:1.3}
+#esp-upload-confirm #esp-confirm-upload {background:var(--lime);color:var(--ink);border-color:var(--lime)}
+#esp-upload-confirm button:hover {border-color:white}
+#esp-upload-confirm button:focus-visible {outline:2px solid white;outline-offset:2px}
+#esp-progress {display:block;width:100%;height:.65rem;accent-color:var(--lime);margin:.45rem 0 0}
+#build-result[data-upload] pre {max-height:min(10em,21cqh);overflow:auto;color:#bed3cc}
 #esp-review {display:block;max-height:42dvh;max-width:100%;margin:1em auto 0}
 @container controller (max-width:610px) {
   #esp-panel {padding:13px;gap:10px}

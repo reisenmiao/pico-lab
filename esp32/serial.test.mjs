@@ -90,6 +90,37 @@ test('a camera error does not retry as a still photo', async t => {
   assert.deepEqual(commands, ['HELLO\n', 'FRAME\n']);
 });
 
+test('a complete bad preview or capture error leaves the command stream aligned', async t => {
+  const {board, commands} = setup(t, (command, send) => {
+    if (command === 'HELLO\n') return send(ready);
+    if (command === 'FRAME\n') {
+      if (commands.length === 2) return send('JPEG 100\n', new Uint8Array(100));
+      return send('ERR Capture failed\n');
+    }
+    if (command === 'KBD\n') return send('KBD READY\n');
+    send('OK\n');
+  });
+  await board.open();
+  await assert.rejects(board.preview(), {frameError:true});
+  assert.equal(await board.keyboardStatus(), 'READY');
+  await assert.rejects(board.preview(), {frameError:true});
+  await board.key(0, 4);
+  assert.deepEqual(commands.map(s => s.trim()), ['HELLO','FRAME','KBD','FRAME','KEY 0 4']);
+});
+
+test('a truncated OTG frame requires a new session and cannot confirm an action', async t => {
+  quickTimeouts(t);
+  const {board, port, commands} = setup(t, (cmd, send) =>
+    send(cmd === 'HELLO\n' ? ready : 'JPEG 1024\nshort\nOK\n'));
+  port.getInfo = () => ({usbVendorId:0x303a, usbProductId:0x1001});
+  await board.open();
+  await assert.rejects(board.preview(), {reconnect:true});
+  await assert.rejects(board.click(), {reconnect:true});
+  assert.deepEqual(commands, ['HELLO\n','FRAME\n']);
+  await board.close();
+  assert.equal(port.readable.locked || port.writable.locked, false);
+});
+
 test('boot chatter and fragmented lines, then binary photos while waiting for pairing', async t => {
   let frame;
   const { port, board, commands } = setup(t, (command, send) => {
@@ -273,6 +304,19 @@ test('malformed readiness cannot trigger a click', async t => {
   reply = 'CAM18 1 READY?\n';
   await assert.rejects(board.click(), { reconnect: true });
   assert.deepEqual(commands, ['HELLO\n', 'HELLO\n']);
+});
+
+test('one missed background HELLO can recover in place, an action never retries', async t => {
+  quickTimeouts(t);
+  const {board, commands, port} = setup(t, (_, send) => {
+    if (commands.length === 1) send(ready);
+    if (commands.length === 3) send(ready, wait);
+  });
+  assert.equal(await board.open(), 'READY');
+  assert.equal(await board.pollStatus(), 'WAIT');
+  assert.equal(port.closes, 0);
+  await assert.rejects(board.click(), {reconnect:true});
+  assert.deepEqual(commands, Array(4).fill('HELLO\n'));
 });
 
 test('a late acknowledgment cannot confirm a second click', async t => {

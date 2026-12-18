@@ -1,13 +1,12 @@
-import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-burst-1';
+import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-session-1';
 import { saveForReload, takeReloadSession, previouslySelectedPort } from './reconnect.js?v=s3-reload-1';
 import { Aim } from './aim.js?v=s3-otg-1';
-import { cameraCode } from './code-sheet.js?v=s3-burst-1';
+import { cameraCode } from './code-sheet.js?v=s3-session-1';
 import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
 import { focusAid } from './focus.js?v=s3-otg-1';
 
 const el = id => document.getElementById('esp-' + id);
 const connect = el('connect'), upload = el('upload'), dialog = el('dialog');
-const progress = el('progress'), form = dialog.querySelector('form');
 const arrows = Array.from(el('pad').querySelectorAll('button'));
 const aim = new Aim(el('image'), update);
 const supported = Boolean(window.isSecureContext && navigator.serial?.requestPort);
@@ -17,7 +16,8 @@ const reconnectOTG = 'Upload verified. Keep the cable in OTG. Release BOOT, pres
 const pair = 'Pair Pico Lab Mouse in iPhone AssistiveTouch. Keep Dwell Control off.';
 const ready = 'Choose Mouse or Keyboard below the preview.';
 const heatAdvice = 'If the camera or board is unusually hot, unplug it safely and stop using it.';
-let port, board, state, task, generation = 0, flashing = false;
+let port, board, state, task, generation = 0, flashing = false, recovering = false;
+let lastRecovery = -Infinity;
 let live = false, freshFrame = false, frameRequest, frameTimer, statusPoll, typingFrame, streamId = 0;
 const keyboard = keyboardPanel(el, run, () => state && board, () => typingFrame?.());
 const focus = focusAid(aim, el('focus'), el('sharpness'), update);
@@ -25,8 +25,12 @@ const codeSheet = cameraCode({
   supported,
   stop: () => disconnect('Controller stopped. USB released.'),
   async run(app) {
-    if (!port) await choosePort();
-    if (port && !task) uploadProgram(app);
+    if (!port) {
+      codeSheet.uploadResult('warning', 'Select your ESP32-S3 USB port to continue.');
+      await choosePort(true);
+      if (!port && !el('control').hidden) codeSheet.uploadResult('warning', el('status').textContent);
+    }
+    if (port && !task) await uploadProgram(app);
   }
 });
 
@@ -36,7 +40,7 @@ function message(text, error = false) {
 }
 
 function update() {
-  const busy = Boolean(task);
+  const busy = !!task || flashing;
   const mouse = state === 'READY';
   const photo = Boolean(aim.full);
   const native = isNativePort(port?.getInfo());
@@ -48,7 +52,7 @@ function update() {
   el('usb').classList.toggle('online', !!state);
   el('ble').classList.toggle('online', mouse || keyboard.ready);
   connect.textContent = port ? 'Disconnect' : 'Connect ESP32';
-  connect.disabled = busy || !supported;
+  connect.disabled = (busy && !recovering) || !supported;
   connect.title = !supported ? offline() : port ? 'Release the USB port'
     : 'Select Espressif USB JTAG/serial on the left OTG port below RST';
   upload.disabled = busy || !port;
@@ -92,9 +96,6 @@ function ask(title, details, action, image = '') {
   el('accept').textContent = action;
   el('review').hidden = !image;
   if (image) el('review').src = image;
-  form.hidden = false;
-  progress.value = 0;
-  progress.hidden = true;
   dialog.returnValue = '';
   dialog.showModal();
   return new Promise(resolve => {
@@ -113,6 +114,8 @@ async function disconnect(text = offline()) {
   const previous = board;
   task?.abort();
   task = board = port = state = null;
+  frameRequest = statusPoll = undefined;
+  recovering = false;
   if (dialog.open) dialog.close('cancel');
   aim.reset();
   el('pair').value = el('label').value = '';
@@ -122,10 +125,13 @@ async function disconnect(text = offline()) {
 }
 
 async function run(work, quiet = false) {
-  if (task || el('control').hidden) return;
+  if (task || flashing || el('control').hidden) return;
   const mine = generation;
   const controller = new AbortController();
-  const check = () => controller.signal.throwIfAborted();
+  const check = () => {
+    controller.signal.throwIfAborted();
+    if (mine !== generation) throw new DOMException('Session ended.', 'AbortError');
+  };
   if (!quiet) {
     task = controller;
     update();
@@ -139,12 +145,10 @@ async function run(work, quiet = false) {
     await work(check, controller.signal);
   } catch (error) {
     if (mine !== generation) return;
-    if (error.reconnect || !board) await disconnect();
-    else {
-      aim.measuring = null;
-      if (/pair|mouse/i.test(error.message) && state) state = 'WAIT';
-    }
-    message(error.reconnect ? error.message + ' ' + heatAdvice : error.message || 'Check the USB cable.', true);
+    if (error.reconnect || !board) return linkFailure(error.message);
+    aim.measuring = null;
+    if (/pair|mouse/i.test(error.message) && state) state = 'WAIT';
+    message(error.message || 'Check the USB cable.', true);
   } finally {
     if (task === controller) task = null;
     if (mine === generation) update();
@@ -162,8 +166,7 @@ async function handshake(check, mode = 'manual') {
     board = null;
     // A bootloader or a different sketch can send bytes at the wrong baud
     // and break the camera probe. Keep that closed port available to flash.
-    if (mode === 'reload') throw error;
-    if (mode === 'upload') return disconnect(reconnectOTG);
+    if (mode !== 'manual') throw error;
     if (error.reconnect && port.connected !== false) {
       message('No camera response. Check the selected board and choose Upload to install Chapter 18.');
       return;
@@ -173,19 +176,71 @@ async function handshake(check, mode = 'manual') {
   check();
   state = result;
   if (!state) {
-    if (mode === 'reload') return disconnect('No Chapter 18 reply. Choose Connect ESP32 to check your board.');
-    if (mode === 'upload') return disconnect(reconnectOTG);
+    if (mode !== 'manual') {
+      await current.close();
+      check();
+      board = null;
+      throw new Error('No Chapter 18 reply. Choose Connect ESP32 to check your board.');
+    }
     message('USB selected. Choose Upload to install the Chapter 18 firmware, or press RST and check with ↻.');
   } else {
     const tip = isNativePort(port.getInfo()) ? '' : 'TTL preview. Upload the update and move this cable to OTG for faster video. ';
-    message((mode === 'upload' ? 'Upload complete. ' : tip) + (state === 'READY' ? ready : pair));
     await keyboard.poll(check);
+    message(tip + (state === 'READY' ? ready : pair));
   }
 }
 
 function openSheet() {
-  document.getElementById('sheet-focus').close();
   window.dispatchEvent(new Event('esp-open'));
+}
+
+// Reuse only this exact native handle. Opening a TTL bridge can reset a
+// board. Never replay a failed command or start a camera after recovery.
+async function reopen(check, delays) {
+  for (const delay of delays) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    check();
+    if (port.connected === false) continue;
+    try {
+      await handshake(check, 'reopen');
+      return;
+    } catch (error) {
+      check();
+      // Only a busy or temporarily absent port merits another open.
+      // Once open, CameraSerial already probes the firmware five times.
+      if (board || (error.name !== 'NetworkError' && port.connected !== false)) throw error;
+    }
+  }
+  throw new Error('Could not reconnect. Close other serial apps and choose Connect ESP32.');
+}
+
+function linkFailure(reason) {
+  const selected = port;
+  const retry = state && isNativePort(selected?.getInfo()) && !recovering &&
+    !flashing && performance.now() - lastRecovery > 15000;
+  if (!el('upload-confirm').hidden) codeSheet.uploadResult('error', reason + ' Upload cancelled.');
+  const released = disconnect(reason);
+  if (!retry) {
+    message(reason + (selected ? ' ' + heatAdvice : ''), true);
+    return released;
+  }
+  lastRecovery = performance.now();
+  port = selected;
+  recovering = true;
+  return run(async check => {
+    message('USB interrupted. Checking the same OTG port…');
+    await released;
+    check();
+    try {
+      await reopen(check, [250, 500, 1000, 1500]);
+      check();
+      recovering = false;
+      message('USB restored. Video is paused. ' + (state === 'READY' ? ready : pair));
+    } catch (error) {
+      check();
+      await disconnect(reason + ' ' + heatAdvice);
+    }
+  });
 }
 
 // Wait for the course to restore the chapter and sheet layout. Never open
@@ -201,18 +256,7 @@ window.addEventListener('DOMContentLoaded', () => {
     port = selected;
     update();
     // The previous document may still be releasing the USB handle.
-    for (const delay of [0, 250, 750]) {
-      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-      check();
-      try {
-        await handshake(check, 'reload');
-        return;
-      } catch (error) {
-        check();
-        if (error.name !== 'NetworkError' || selected.connected === false) break;
-      }
-    }
-    await disconnect('Could not reconnect. Close other serial apps and choose Connect ESP32.');
+    await reopen(check, [0, 250, 750]);
   });
 }, {once:true});
 
@@ -220,8 +264,9 @@ connect.onclick = () => {
   if (port) { disconnect('Disconnected. The USB port is released.'); return; }
   choosePort();
 };
-function choosePort() {
-  openSheet();
+function choosePort(forUpload = false) {
+  if (!forUpload) openSheet();
+  lastRecovery = -Infinity;
   return run(async check => {
     message('Select Espressif USB JTAG/serial for the left OTG port.');
     let selected;
@@ -246,7 +291,7 @@ function choosePort() {
 
 function refresh(quiet = false) {
   return run(async check => {
-    const next = await board.status();
+    const next = await (quiet ? board.pollStatus() : board.status());
     check();
     if (next !== state) {
       aim.scale = null;
@@ -261,69 +306,63 @@ el('check').onclick = () => refresh();
 // Poll only a known board. Never send data to a newly attached port.
 setInterval(() => {
   if (state && !task && !statusPoll && !el('pane').hidden && !document.hidden && !aim.start) {
-    statusPoll = refresh(true).finally(() => { statusPoll = undefined; });
+    const poll = statusPoll = refresh(true);
+    poll.finally(() => { if (statusPoll === poll) statusPoll = undefined; });
   }
 }, 3000);
 
 function preventLeave(event) { event.preventDefault(); event.returnValue = true; }
-dialog.oncancel = event => { if (flashing) event.preventDefault(); };
 upload.onclick = () => uploadProgram();
 function uploadProgram(app) {
   stopLive();
-  openSheet();
-  run(async check => {
+  window.dispatchEvent(new Event('esp-show-code'));
+  return run(async (check, signal) => {
     const info = port.getInfo();
     const native = isNativePort(info);
     const firmware = app ? 'the sketch compiled locally from the Code sheet' : 'the bundled Chapter 18 firmware. Editor changes are excluded';
     const usb = [info.usbVendorId, info.usbProductId].map(n => n?.toString(16).padStart(4,'0')).join(' / ');
-    if (!await ask('Upload to ESP32-S3-CAM?',
+    if (!await codeSheet.confirmUpload(
       'Confirm the selected programmer' + (info.usbVendorId ? ' (' + usb + ')' : '') +
       ' is connected to the ' + (native ? 'left OTG' : 'right TTL') + ' port of your ESP32-S3-CAM N16R8. Upload replaces its program with ' + firmware +
       '. Keep USB connected until verification finishes.' + (native ? '' : ' Then move the same cable to OTG for video and controls.'),
-      'Upload firmware')) return;
+      signal)) return;
     check();
     flashing = true;
     window.addEventListener('beforeunload', preventLeave);
-    form.hidden = true;
-    progress.hidden = false;
-    progress.value = 0;
-    el('question').textContent = 'Uploading firmware';
-    el('detail').textContent = 'Loading the ESP32 flasher…';
-    dialog.onclose = null;
-    dialog.showModal();
     state = null;
-    keyboard.update(true);
     aim.reset();
+    update();
     let verified = false;
     try {
-      const {flash} = await import('./flash.js?v=s3-burst-1');
+      const {flash} = await import('./flash.js?v=s3-session-1');
       check();
       await board?.close();
       check();
       board = null;
       await flash(port, (percent, detail) => {
-        progress.value = percent;
-        el('detail').textContent = detail;
+        // Let the flasher finish safely even if the course changes lessons.
+        if (!signal.aborted) codeSheet.uploadProgress(percent, detail);
       }, 's3', app);
       check();
       verified = true;
       if (!native) {
-        await disconnect('Upload verified. Move this same cable to the left OTG port below RST and choose Connect ESP32 again.');
+        codeSheet.uploadResult('warning', 'Upload verified. Move this same cable to the left OTG port below RST and choose Connect ESP32 again.');
+        await disconnect();
         return;
       }
-      el('detail').textContent = 'Checking the camera firmware after reset…';
-      await new Promise(resolve => setTimeout(resolve, 600));
+      codeSheet.uploadProgress(100, 'Checking the firmware after reset…');
+      await reopen(check, [600, 500, 1000, 1500]);
       check();
-      if (port.connected === false) await disconnect(reconnectOTG);
-      else await handshake(check, 'upload');
+      lastRecovery = -Infinity;
+      codeSheet.uploadResult('success', 'Upload verified. ESP32-S3 ready on OTG.');
     } catch (error) {
-      check();
+      if (signal.aborted) return;
+      codeSheet.uploadResult(verified ? 'warning' : 'error', verified ? reconnectOTG : error.message);
       await disconnect();
-      message(verified ? reconnectOTG : error.message + ' Reconnect to retry. Check the USB & iPhone setup below.', !verified);
     } finally {
       flashing = false;
       window.removeEventListener('beforeunload', preventLeave);
-      if (dialog.open) dialog.close();
+      update();
     }
   });
 }
@@ -360,7 +399,7 @@ function startLive() {
   const badge = el('live-status');
   badge.hidden = false;
   badge.textContent = 'Starting…';
-  let since = performance.now(), count = 0, bytes = 0, requestMs = 0;
+  let since = performance.now(), count = 0, bytes = 0, requestMs = 0, dropped = 0;
   function schedule(delay) {
     if (session === streamId) frameTimer = setTimeout(next, delay);
   }
@@ -376,18 +415,25 @@ function startLive() {
     }
     const source = board;
     const requested = performance.now();
+    let done, backoff = 0;
     try {
-      frameRequest = source.preview();
-      const jpeg = await frameRequest;
+      const request = source.preview();
+      // Other commands wait for completion. Only this loop handles the
+      // frame error, so it cannot cancel a queued keyboard or mouse job.
+      done = frameRequest = request.then(() => {}, () => {});
+      const jpeg = await request;
       if (session !== streamId) return;
       const received = performance.now();
-      const image = await createImageBitmap(jpeg);
+      let image;
+      try { image = await createImageBitmap(jpeg); }
+      catch { throw Object.assign(new Error('Unreadable preview image.'), {frameError:true}); }
       if (session !== streamId || source !== board || (task && !betweenKeys)) { image.close(); return; }
       if (!((image.width === 320 && image.height === 240) || (image.width === 1024 && image.height === 768))) {
         image.close();
         throw new Error('Unexpected image size. Check the Chapter 18 firmware.');
       }
       const now = performance.now();
+      dropped = 0;
       bytes += jpeg.size;
       requestMs += received - requested;
       count++;
@@ -414,16 +460,23 @@ function startLive() {
       }
     } catch (error) {
       if (source !== board) return;
-      if (error.reconnect) await disconnect(error.message + ' ' + heatAdvice);
+      if (error.reconnect) await linkFailure(error.message);
       else if (session === streamId) {
+        if (error.frameError && ++dropped === 1) {
+          freshFrame = false;
+          badge.textContent = 'Skipped frame';
+          backoff = 400;
+          update();
+          return;
+        }
         stopLive();
-        message(error.message || 'Video paused. Check the camera and try again.', true);
+        message('Video paused. ' + error.message + ' ' + heatAdvice, true);
       }
     } finally {
-      frameRequest = undefined;
+      if (frameRequest === done) frameRequest = undefined;
       // Pace the OTG preview at up to eight requests per second. The board
       // independently stops XCLK between images, including during USB stalls.
-      if (!betweenKeys) schedule(native ? Math.max(0, 125 - (performance.now() - requested)) : 12);
+      if (!betweenKeys) schedule(backoff || (native ? Math.max(0, 125 - (performance.now() - requested)) : 12));
     }
   }
   next();
@@ -558,7 +611,7 @@ el('find').onclick = () => run(async (check,signal) => {
 navigator.serial?.addEventListener('disconnect', event => {
   // A native USB reset can temporarily remove the port. The uploader owns
   // errors until verification, then reconnects only to the same selection.
-  if (!flashing && port && event.target === port) disconnect('USB disconnected. ' + heatAdvice);
+  if (!flashing && !recovering && port && event.target === port) linkFailure('USB disconnected.');
 });
 window.addEventListener('esp-leave', () => disconnect());
 window.addEventListener('pagehide', () => {

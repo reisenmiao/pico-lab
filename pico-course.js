@@ -440,7 +440,7 @@
   function download(label, file, originalName) {
     const link = document.createElement('a');
     link.textContent = label;
-    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino|png|py)$/i.test(file) ? '?v=s3-burst-1' : '');
+    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino|png|py)$/i.test(file) ? '?v=s3-session-1' : '');
     if (originalName) link.download = originalName;
     else { link.target = '_blank'; link.rel = 'noopener'; }
     get('downloads').append(link);
@@ -769,7 +769,8 @@
       control.firstElementChild.setAttribute('aria-disabled', String(visibility[i] && visibleCount === 1));
     });
     material.hidden = !file || examples.length < 2;
-    displayExample(file);
+    // Hiding Code during a transfer leaves its progress and result intact.
+    if (file || espControl.hidden || !get('sketch-tools').hasAttribute('data-esp32')) displayExample(file);
     displaySweep(sweep);
     const imagePath = timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-burst-1');
     const kit = isKitLesson();
@@ -888,13 +889,18 @@
     if (Number.isInteger(savedPage) && savedPage >= 1 && savedPage <= data.pages) showPage(savedPage, true);
     else selectLesson(track.value === 'arduino' ? 15 : 1);
   }
-  // Bring the live controls forward without overwriting the user's saved layout.
-  window.addEventListener('esp-open', () => {
+  // Opening one tool must not replace the rest of the user's workspace.
+  function showCameraSheet(control) {
     if (espControl.hidden) return;
-    openSheets.clear();
-    openSheets.add(espControl);
-    render();
-  });
+    if (!openSheets.has(control)) {
+      if (!guidePane.hidden) openSheets.add(guideControl);
+      openSheets.add(control);
+      render();
+    }
+    if (!focusView.open) paneFor(control).scrollIntoView({block:'nearest', inline:'nearest'});
+  }
+  window.addEventListener('esp-open', () => showCameraSheet(espControl));
+  window.addEventListener('esp-show-code', () => showCameraSheet(exampleControl));
   get('files').onclick = () => {
     if (!espControl.hidden) {
       // Keep saved edits downloadable, including earlier Python companion drafts.

@@ -83,6 +83,12 @@ export class CameraSerial {
     return this.#request('HELLO');
   }
 
+  // Only an idle status poll may repeat a missed request. The strict
+  // readiness check immediately before a click or move never retries.
+  async pollStatus() {
+    return this.#request('HELLO', 0, true);
+  }
+
   // The keyboard and mouse have separate BLE subscriptions. The controller
   // checks KBD once before a sequence and waits for each key's own ACK.
   async keyboardStatus() {
@@ -130,7 +136,7 @@ export class CameraSerial {
     await this.#request(command);
   }
 
-  async #request(command, probe = 0) {
+  async #request(command, probe = 0, poll = false) {
     if (!this.#writer || this.#closing || this.#failed) throw reconnect('ESP32-CAM connection closed.');
     if (this.#busy) throw new Error('Wait for the current board command to finish.');
     if (command !== 'HELLO' && !this.#identified) throw new Error('Check the Chapter 18 upload first.');
@@ -148,13 +154,27 @@ export class CameraSerial {
         return state;
       }
       // The longest MOVE takes 200 BLE reports at 20 ms per report.
-      const line = await this.#line(performance.now() + (command === 'HELLO' ? 2000 : 8000));
+      let line;
+      try {
+        line = await this.#line(performance.now() + (command === 'HELLO' ? 2000 : 8000));
+      } catch (error) {
+        if (!poll || !(error instanceof Timeout) || this.#closing) throw error;
+        this.#log('> HELLO');
+        await within(this.#writer.write(encoder.encode('HELLO\n')), 2000);
+        const state = await this.#probe(2);
+        if (state) return state;
+        throw error;
+      }
       if (log) this.#log('< ' + line);
       if (command === 'KBD' && line === 'ERR Bad command') return 'UNSUPPORTED';
       if (keyboard && (line === 'ERR' || line.startsWith('ERR '))) {
         throw new BoardError('Keyboard command failed. Check the keyboard connection on the iPhone.');
       }
-      if (line.startsWith('ERR ')) throw new BoardError(line.slice(4));
+      if (line.startsWith('ERR ')) {
+        const error = new BoardError(line.slice(4));
+        if (command === 'FRAME' && line === 'ERR Capture failed') error.frameError = true;
+        throw error;
+      }
       if (command === 'HELLO') {
         const state = hello.exec(line)?.[1];
         if (state) {
@@ -165,7 +185,7 @@ export class CameraSerial {
         const state = /^KBD (READY|WAIT)$/.exec(line)?.[1];
         if (state) return state;
       } else if (command === 'SHOT' || command === 'FRAME') {
-        return await this.#photo(line);
+        return await this.#photo(line, command === 'FRAME');
       } else if (line === 'OK') return;
       throw reconnect('Unexpected board reply. USB session closed.');
     } catch (error) {
@@ -231,19 +251,25 @@ export class CameraSerial {
     }
   }
 
-  async #photo(header) {
+  async #photo(header, preview) {
     const size = Number(/^JPEG ([0-9]{1,6})$/.exec(header)?.[1]);
     if (!(size >= 100 && size <= 600000)) throw reconnect('Invalid image header. USB session closed.');
     const bytes = new Uint8Array(size);
-    const deadline = performance.now() + 16000; // 600 kB takes ~13 s at 460800 baud, 8N1.
+    // Keep the full TTL budget for large stills, but notice a stalled OTG
+    // preview after two seconds without a single byte of progress.
+    const deadline = performance.now() + 16000;
+    const watchProgress = preview && isNativePort(this.#port.getInfo?.());
     for (let offset = 0; offset < size;) {
-      await this.#fill(deadline);
+      await this.#fill(watchProgress ? Math.min(deadline, performance.now() + 2000) : deadline);
       const part = this.#chunk.subarray(0, size - offset);
       bytes.set(part, offset);
       offset += part.length;
       this.#chunk = this.#chunk.subarray(part.length);
     }
     if (bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes[size - 2] !== 0xff || bytes[size - 1] !== 0xd9) {
+      // We consumed the complete, length-delimited reply. Only the image
+      // is unusable. A missing byte or invalid length still fails closed.
+      if (preview) throw Object.assign(new BoardError('Damaged preview image.'), {frameError:true});
       throw reconnect('Damaged JPEG. USB session closed.');
     }
     return new Blob([bytes], { type: 'image/jpeg' });

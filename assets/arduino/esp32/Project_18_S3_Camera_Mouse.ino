@@ -15,6 +15,8 @@
 #endif
 
 #include <esp_camera.h>
+#include <esp_log.h>
+#include <hal/usb_serial_jtag_ll.h>
 #include <BLEDevice.h>
 #include <BLEHIDDevice.h>
 #include <BLE2902.h>
@@ -156,6 +158,17 @@ void stopCameraClock() {
   cameraStoppedMs = millis();
 }
 
+// A USB reset invalidates the current request. The core's passive SOF monitor
+// can briefly report a missing host, so allow a few bus frames to recover.
+bool usbPresent() {
+  for (int retry = 0; retry <= 8; ++retry) {
+    if (USB_SERIAL_JTAG.int_raw.usb_bus_reset_int_raw) return false;
+    if (HWCDC::isPlugged()) return true;
+    if (retry < 8) delay(1);
+  }
+  return false;
+}
+
 bool wakeCamera() {
   if (cameraFault) return false;
   if (!cameraReady) {
@@ -171,36 +184,38 @@ bool wakeCamera() {
     // requesting consecutive frames cannot keep the clock running.
     const uint32_t elapsed = millis() - cameraStoppedMs;
     if (elapsed < cameraRestMs) delay(cameraRestMs - elapsed);
-    if (!Serial) return false;
+    if (!usbPresent()) return false;
     pinMatrixOutAttach(cameraClockPin, CAM_CLK_IDX, false, false);
     delay(10);
   }
   return true;
 }
 
-// HWCDC 2.0.17 can discard queued bytes if a write overruns its buffer
-// during a stall. Only submit space we have, and resume after short writes.
+// One command at a time. Use the S3 USB Serial/JTAG FIFO directly to avoid
+// the HWCDC 2.0.17 TX interrupt race and a second queue of stale JPEG bytes.
 bool usbWrite(const uint8_t* data, size_t length) {
+  constexpr size_t packet = USB_SERIAL_JTAG_PACKET_SZ_BYTES;
   const uint32_t started = millis();
-  uint32_t lastProgress = started;
+  uint32_t lastProgress = started, lastYield = started;
   while (length) {
-    if (!Serial || uint32_t(millis() - started) >= 12000) return false;
-    const int space = Serial.availableForWrite();
-    if (space > 0) {
-      const size_t count = length < (size_t)space ? length : (size_t)space;
-      const size_t written = Serial.write(data, count);
-      if (written) {
-        data += written;
-        length -= written;
-        lastProgress = millis();
-        continue;
-      }
+    const uint32_t now = millis();
+    if (now - started >= 12000 || now - lastProgress >= 1500 || !usbPresent()) return false;
+    // Finish each reply with a short packet, even for multiples of 64.
+    // This lets the host complete a bulk read without waiting for more data.
+    const size_t count = length > packet ? packet : length == packet ? packet - 1 : length;
+    const size_t written = usb_serial_jtag_ll_write_txfifo(data, count);
+    if (written) {
+      usb_serial_jtag_ll_txfifo_flush();
+      data += written;
+      length -= written;
+      lastProgress = now;
     }
-    if (millis() - lastProgress >= 1500) {
-      Serial.flush();
-      return false;
+    if (now - lastYield >= 4 || (!written && now - lastProgress >= 1)) {
+      delay(1);
+      lastYield = millis();
+    } else if (!written) {
+      delayMicroseconds(10);
     }
-    delay(1);
   }
   return true;
 }
@@ -236,7 +251,7 @@ bool matchesPhoto(const camera_fb_t* frame, bool preview) {
 
 // FRAME and SHOT each return one JPEG. The host chooses when to request another.
 void sendPhoto(bool preview) {
-  if (!Serial) return;
+  if (!usbPresent()) return;
   const bool coldStart = !cameraReady;
   if (!wakeCamera()) {
     reply("ERR Check OV2640 ribbon and PSRAM\n");
@@ -260,7 +275,7 @@ void sendPhoto(bool preview) {
   // buffer was held until XCLK stopped, so there is no queued old JPEG.
   const int discard = coldStart || switching || !preview ? 2 : 0;
   for (int attempt = 0; attempt < discard + 4; ++attempt) {
-    if (!Serial) break;
+    if (!usbPresent()) break;
     camera_fb_t* frame = esp_camera_fb_get();
     if (!frame) break;
     if (attempt >= discard && matchesPhoto(frame, preview)) {
@@ -330,7 +345,7 @@ bool reportMouse(uint8_t buttons, int x, int y) {
 bool moveMouse(int x, int y) {
   while (x || y) {
     const int dx = constrain(x, -6, 6), dy = constrain(y, -6, 6);
-    if (!reportMouse(0, dx, dy)) return false;
+    if (!usbPresent() || !reportMouse(0, dx, dy)) return false;
     x -= dx;
     y -= dy;
   }
@@ -399,10 +414,16 @@ void command(const char* line) {
 
 void setup() {
   stopCameraClock();
-  // Hardware USB Serial/JTAG ignores the host's nominal UART baud rate.
-  Serial.setTxBufferSize(8192);
-  Serial.setTxTimeoutMs(250);
-  Serial.begin();
+  // This sketch owns both directions on the native port. Do not start
+  // Serial.begin() or print debug logs into the binary image stream.
+  esp_log_level_set("*", ESP_LOG_NONE);
+  usb_serial_jtag_ll_enable_bus_clock(true);
+  // Keep the S3's internal PHY on USB Serial/JTAG, as in HWCDC::begin().
+  USB_SERIAL_JTAG.conf0.phy_sel = 0;
+  USB_SERIAL_JTAG.conf0.pad_pull_override = 0;
+  USB_SERIAL_JTAG.conf0.dp_pullup = 1;
+  USB_SERIAL_JTAG.conf0.usb_pad_enable = 1;
+  usb_serial_jtag_ll_disable_intr_mask(USB_SERIAL_JTAG_LL_INTR_MASK);
   startMouse();
 }
 
@@ -415,13 +436,18 @@ void loop() {
   static char line[32];
   static unsigned used = 0;
   static bool invalid = false;
-  while (Serial.available() > 0) {
-    int c = Serial.read();
+  if (USB_SERIAL_JTAG.int_raw.usb_bus_reset_int_raw) {
+    usb_serial_jtag_ll_clr_intsts_mask(USB_SERIAL_JTAG_INTR_BUS_RESET);
+    used = 0;
+    invalid = false;
+  }
+  uint8_t c;
+  while (usb_serial_jtag_ll_read_rxfifo(&c, 1) == 1) {
     if (c == '\n') {
       if (used && line[used - 1] == '\r') --used;
       line[used] = '\0';
       if (invalid) reply("ERR Bad command\n");
-      else command(line);
+      else if (usbPresent()) command(line);
       memset(line, 0, sizeof(line));
       used = 0;
       invalid = false;
