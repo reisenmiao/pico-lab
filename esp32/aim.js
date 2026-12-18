@@ -68,9 +68,10 @@ export class Aim {
     this.clearCrop();
   }
 
-  setPhoto(bitmap, live = false) {
+  setPhoto(bitmap, live = false, nativeSize = false) {
     this.full?.close();
     this.full = bitmap;
+    this.nativeSize = nativeSize;
     this.canvas.hidden = false;
     if (!live) {
       this.pointer = this.start = this.target = null;
@@ -81,7 +82,11 @@ export class Aim {
 
   frame() {
     const {full, photo, turns} = this;
-    const w = turns % 2 ? 768 : 1024, h = turns % 2 ? 1024 : 768;
+    // Keep phone calibration at 1024×768. A standalone USB webcam uses
+    // its actual pixels for display, focus measurement and rotation.
+    const sw = this.nativeSize && full ? full.width : 1024;
+    const sh = this.nativeSize && full ? full.height : 768;
+    const w = turns % 2 ? sh : sw, h = turns % 2 ? sw : sh;
     const {x, y, width, height} = this.box || {x: 0, y: 0, width: w, height: h};
     // Resizing reallocates both backing stores. Reuse them between live frames.
     for (const layer of [photo, this.canvas]) {
@@ -93,7 +98,7 @@ export class Aim {
     ctx.setTransform(1, 0, 0, 1, w/2 - x, h/2 - y);
     ctx.rotate(turns * Math.PI/2);
     // Keep the preview and full-resolution captures in one coordinate system.
-    ctx.drawImage(full, -512, -384, 1024, 768);
+    ctx.drawImage(full, -sw/2, -sh/2, sw, sh);
     this.draw(this.start && !this.box ? this.end : null);
   }
 

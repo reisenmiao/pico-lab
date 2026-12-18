@@ -1,6 +1,6 @@
 # Pico Lab 18 · ESP32-S3-CAM with OV5640
 
-Choose a program next to the Chapter 18 title. **Camera only** takes photos over USB. **iPhone controls** adds a Bluetooth mouse and keyboard, practice targets and optional AI assistance. Switching tabs changes the selected sketch. **Upload** immediately replaces the board program with the selected bundled firmware. **Run** uses the sketch on **Code**.
+Choose a program next to the Chapter 18 title. **Camera only** turns the board into a USB webcam. **iPhone controls** uses a serial camera with a Bluetooth mouse and keyboard, practice targets and optional AI assistance. Switching tabs changes the selected sketch. **Upload** immediately replaces the board program with the selected bundled firmware. **Run** uses the sketch on **Code**.
 
 [Course chapter](https://reisenmiao.github.io/pico-lab/?project=18) · [Practice targets for iPhone](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice)
 
@@ -8,17 +8,21 @@ If the camera or board becomes unusually hot, unplug it if safe and stop using i
 
 ## Camera only
 
-Open [Camera only](https://reisenmiao.github.io/pico-lab/?project=18&program=camera&sheet=controller,code) in desktop Chrome or Edge. On a working diymore ESP32-S3-CAM N16R8, use one USB-C data cable in the left **OTG** port below RST. Choose **Connect ESP32**, select **Espressif USB JTAG/serial**, then choose **Upload**. On the Code sheet the terminal follows the sketch. Use **Previous** and **Next** to read the log, or **Last** to follow new output. For Arduino IDE, open `Project_18_S3_Camera_Only/Project_18_S3_Camera_Only.ino`.
+Open [Camera only](https://reisenmiao.github.io/pico-lab/?project=18&program=camera&sheet=controller,code) in desktop Chrome or Edge. On a working diymore ESP32-S3-CAM N16R8, use one USB-C data cable in the left **OTG** port below RST. Choose **Connect ESP32**, select **Espressif USB JTAG/serial**, then choose **Upload**. The progress bar sits between the sketch and Terminal. Use **Previous** and **Next** to read the log, or **Last** to follow new output.
 
-The camera waits for a request. **Live video** previews 320 × 240 at up to 1 fps. **Capture** pauses the preview and takes a 1024 × 768 still. If the driver detects an OV5640, its name appears beside the image size. **Rotate** and **Save JPEG** work locally. This program uses the course USB controller and has no Bluetooth, Wi-Fi or API dependency.
+After reset the serial port disappears and **Pico Lab OV5640** appears as a UVC webcam. Close any other camera apps. Click **Live video** or **Capture**, allow camera access and choose that webcam if prompted. If the browser initially opens another camera before showing device names, the Controller releases it without displaying or saving that image. Video stays on your computer. You can also use a desktop webcam app.
 
-Both sketches request software sleep on a detected OV5640 and stop its clock for at least one second between images. The module still receives power. This cannot protect against a hardware fault.
+Live video targets 640 × 480 MJPEG at 15 fps. The badge shows the measured rate. **Capture** keeps one frame and stops video. **Rotate**, **Focus** and **Save JPEG** work locally. The controller holds the last good picture during brief blackouts and stops after three seconds of solid black. Check the lens and lighting. For a stalled stream, close other camera apps and start Live video again.
+
+The sensor runs continuously while a host streams video. When the stream closes, the firmware requests OV5640 standby and stops its clock. The module still receives power. This cannot protect against a hardware fault.
+
+To upload again, pause video, hold **BOOT**, tap **RST**, release **BOOT** and choose **Connect ESP32**. This returns the OTG socket to programming mode. To build in Arduino IDE, extract the kit and keep `uvc_video.c` beside `Project_18_S3_Camera_Only.ino`. Use ESP32S3 Dev Module, Arduino-ESP32 2.0.17, 16 MB flash, QIO 80 MHz, 16M Flash (3MB APP/9.9MB FATFS), OPI PSRAM, USB-OTG (TinyUSB) and USB CDC On Boot disabled.
 
 ### Camera code examples
 
 * [Espressif's camera driver](https://github.com/espressif/esp32-camera#examples) shows how to take a JPEG and release its frame buffer.
 * [CameraWebServer for Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/blob/2.0.17/libraries/ESP32/examples/Camera/CameraWebServer/CameraWebServer.ino) demonstrates camera setup and Wi-Fi streaming. Compare the [ESP32-S3-EYE pin map](https://github.com/espressif/arduino-esp32/blob/2.0.17/libraries/ESP32/examples/Camera/CameraWebServer/camera_pins.h#L257-L275) with the sketch.
-* [Webcam-ESP32](https://github.com/LK-Hour/Webcam-ESP32/blob/main/main/usb_webcam_main.c) uses a matching [N16R8 camera pin map](https://github.com/LK-Hour/Webcam-ESP32/blob/main/sdkconfig.defaults) for a USB Video Class webcam. Pico Lab uses USB Serial/JTAG. A UVC application would replace the course firmware and would need its own viewer.
+* [Webcam-ESP32](https://github.com/LK-Hour/Webcam-ESP32/blob/main/main/usb_webcam_main.c) supplies the [N16R8 camera pin map and streaming settings](https://github.com/LK-Hour/Webcam-ESP32/blob/main/sdkconfig.defaults) used here. The companion driver adapts [TinyUSB 0.16.0](https://github.com/hathach/tinyusb/blob/0.16.0/src/class/video/video_device.c) under its MIT license.
 
 ## iPhone controls
 
@@ -66,7 +70,7 @@ Live preview runs at **1 fps maximum**. The current firmware starts the camera o
 
 **Pause** freezes a frame for aiming. **Capture** pauses the stream and takes a 1024 x 768 photo. Video stays on the computer. Only a photo you review and approve can go to the optional AI helper.
 
-In **Code**, use the pencil to edit and the check mark to verify. On GitHub Pages, verification checks the bundled firmware. Use Arduino IDE for changes. The local course server can build edited sketches with its installed toolchain. The run button asks before writing the board. The stop button releases USB. Open the console to see serial activity.
+In **Code**, use the pencil to edit and the check mark to verify. On GitHub Pages, verification checks the bundled firmware. Use Arduino IDE for changes. The local course server can build edited sketches with its installed toolchain. Run writes the selected sketch directly once the port is selected. Stop releases USB. Open the console to see serial activity.
 
 ## Optional AI for the web controller
 

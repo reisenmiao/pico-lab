@@ -1,7 +1,8 @@
-import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-terminal-1';
+import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-uvc-1';
 import { saveForReload, takeReloadSession, previouslySelectedPort } from './reconnect.js?v=s3-reload-1';
-import { Aim } from './aim.js?v=s3-otg-1';
-import { cameraCode } from './code-sheet.js?v=s3-terminal-1';
+import { Aim } from './aim.js?v=s3-uvc-1';
+import { playWebcam } from './webcam.js?v=s3-uvc-1';
+import { cameraCode } from './code-sheet.js?v=s3-uvc-1';
 import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
 import { focusAid } from './focus.js?v=s3-otg-1';
 
@@ -10,7 +11,8 @@ const connect = el('connect'), upload = el('upload'), dialog = el('dialog');
 const arrows = Array.from(el('pad').querySelectorAll('button'));
 const aim = new Aim(el('image'), update);
 const supported = Boolean(window.isSecureContext && navigator.serial?.requestPort);
-const offline = () => !supported ? 'Open this chapter in desktop Chrome or Edge over HTTPS or localhost for USB access.'
+const webcamHint = 'Use Live video or Capture with Pico Lab OV5640. Connect ESP32 is for uploads.';
+const offline = () => cameraOnly() ? webcamHint : !supported ? 'Open this chapter in desktop Chrome or Edge over HTTPS or localhost for USB access.'
   : 'Connect one USB-C data cable to the left OTG port below RST. Leave the right TTL port empty.';
 const reconnectOTG = 'Upload verified. Keep the cable in OTG. Release BOOT, press RST and choose Connect ESP32 again.';
 const pair = 'Pair Pico Lab Mouse in iPhone AssistiveTouch. Keep Dwell Control off.';
@@ -23,6 +25,10 @@ let live = false, freshFrame = false, frameRequest, frameTimer, statusPoll, typi
 const previewRestMs = 1000;
 let nextPreviewAt = 0;
 const cameraOnly = () => el('program').dataset.program === 'camera';
+// The UVC sketch exposes no serial port. A manually connected older
+// Camera only sketch still speaks the FRAME/SHOT protocol.
+const webcamMode = () => cameraOnly() && !port;
+let webcam;
 const matchesProgram = () => !!state && (state === 'CAMERA') === cameraOnly();
 const keyboard = keyboardPanel(el, run, () => !cameraOnly() && matchesProgram() && board, () => typingFrame?.());
 const focus = focusAid(aim, el('focus'), el('sharpness'), update);
@@ -48,7 +54,7 @@ function connectedHint() {
   if (!matchesProgram()) return cameraOnly()
     ? 'The board is running iPhone controls. Upload Camera only to change programs.'
     : 'The board is running Camera only. Select Camera only or upload iPhone controls.';
-  return cameraOnly() ? 'Camera ready. Choose Live video or Capture.' : state === 'READY' ? ready : pair;
+  return cameraOnly() ? 'Older serial camera detected. Choose Upload for the 15 fps USB webcam firmware.' : state === 'READY' ? ready : pair;
 }
 
 function update() {
@@ -61,39 +67,45 @@ function update() {
   el('ble').hidden = el('phone-options').hidden = el('reset').hidden = only;
   el('camera-footer').hidden = !only;
   el('panel').classList.toggle('camera-only', only);
-  el('heading').textContent = only ? 'USB camera' : 'ESP32-S3 Controller';
+  const uvc = webcamMode();
+  el('heading').textContent = only ? (state === 'CAMERA' ? 'USB camera' : 'USB webcam') : 'ESP32-S3 Controller';
+  el('camera-format').textContent = state === 'CAMERA'
+    ? 'Serial preview · 320 × 240 at up to 1 fps. Capture takes a 1024 × 768 photo.'
+    : 'UVC · 640 × 480 · target 15 fps. Capture freezes one frame and stops video.';
   el('check').title = only ? 'Check camera connection' : 'Check USB and iPhone pairing';
   upload.title = 'Replace the board program with the bundled ' + (only ? 'Camera only' : 'iPhone controls') + ' firmware';
   el('save').disabled = !only || !photo || busy;
   if (only) {
     const dimensions = photo ? [aim.full.width, aim.full.height] : [];
     if (aim.turns % 2) dimensions.reverse();
-    const model = board?.sensorModel;
+    const model = uvc ? 'OV5640' : board?.sensorModel;
     el('size').textContent = photo ? dimensions.join(' × ') + (model ? ' · ' + model : '') : 'No image yet';
   }
-  codeSheet.update(!!port, busy, native);
+  codeSheet.update(!!port || !!webcam, busy, native, !!webcam);
   keyboard.update(busy);
   focus.update(busy);
-  el('usb').textContent = state ? (native ? 'OTG ready' : 'USB ready') : port ? (native ? 'OTG selected' : 'USB selected') : 'USB offline';
+  el('usb').textContent = uvc ? (webcam && freshFrame ? 'UVC live' : 'UVC idle')
+    : state ? (native ? 'OTG ready' : 'USB ready') : port ? (native ? 'OTG selected' : 'USB selected') : 'USB offline';
   el('ble').textContent = mouse ? 'iPhone paired' : keyboard.ready ? 'Keyboard paired' : state ? 'Pair iPhone' : 'iPhone offline';
-  el('usb').classList.toggle('online', !!state);
+  el('usb').classList.toggle('online', !!state || (!!webcam && freshFrame));
   el('ble').classList.toggle('online', mouse || keyboard.ready);
   connect.textContent = port ? 'Disconnect' : 'Connect ESP32';
   connect.disabled = (busy && !recovering) || !supported;
   connect.title = !supported ? offline() : port ? 'Release the USB port'
     : 'Select Espressif USB JTAG/serial on the left OTG port below RST';
   upload.disabled = busy || !port;
+  el('check').hidden = uvc;
   el('check').disabled = busy || !board;
-  el('capture').disabled = busy || !matchesProgram();
+  el('capture').disabled = busy || (!uvc && !matchesProgram()) || (webcam && !freshFrame);
   el('rotate').disabled = busy || !photo;
   el('reset').disabled = busy || !photo;
-  const showGuide = !photo && !state;
+  const showGuide = !photo && !state && !webcam;
   el('photo').hidden = !showGuide;
   el('empty').hidden = photo || showGuide;
   el('hint').textContent = live ? 'Waiting for the first frame…' : state && !matchesProgram() ? 'Select the matching program or upload.'
     : state ? 'Choose Live video or Capture.'
     : 'Waiting for Chapter 18 firmware';
-  el('live').disabled = !matchesProgram() || (!live && busy);
+  el('live').disabled = (!uvc && !matchesProgram()) || (!live && busy);
   el('live').textContent = live ? 'Pause' : 'Live video';
   el('live').setAttribute('aria-pressed', String(live));
   aim.liveClick = live && mouse && freshFrame && aim.pointer && aim.scale && !aim.measuring && !aim.inspecting ? clickLive : null;
@@ -274,6 +286,7 @@ function linkFailure(reason) {
 // Wait for the course to restore the chapter and sheet layout. Never open
 // a chooser, start video or upload firmware during a reload.
 window.addEventListener('DOMContentLoaded', () => {
+  if (webcamMode()) message(webcamHint);
   update();
   const session = takeReloadSession();
   if (!session || !supported || !navigator.serial.getPorts || el('control').hidden || port || task) return;
@@ -294,6 +307,7 @@ connect.onclick = () => {
   choosePort();
 };
 function choosePort(forUpload = false) {
+  if (webcam) stopLive();
   if (!forUpload) openSheet();
   lastRecovery = -Infinity;
   return run(async check => {
@@ -312,6 +326,7 @@ function choosePort(forUpload = false) {
     if (id === 0x2e8a) throw new Error('You chose a Pico. Select the ESP32 USB programmer instead.');
     if (id === 0x303a && !isNativePort(info)) throw new Error('Select Espressif USB JTAG/serial. Hold BOOT, tap RST and release BOOT to enter download mode.');
     port = selected;
+    if (cameraOnly()) aim.reset();
     update();
     message('Checking the camera firmware…');
     await handshake(check);
@@ -363,7 +378,7 @@ function uploadProgram(app) {
     update();
     let verified = false;
     try {
-      const {flash} = await import('./flash.js?v=s3-terminal-1');
+      const {flash} = await import('./flash.js?v=s3-uvc-1');
       check();
       await board?.close();
       check();
@@ -374,6 +389,15 @@ function uploadProgram(app) {
       }, 's3', app, program);
       check();
       verified = true;
+      if (program === 'camera') {
+        // After reboot the OTG port becomes a UVC device. Reopening the
+        // programmer here would turn a successful upload into a timeout.
+        const result = native ? 'Upload verified. Choose Live video to open the OV5640 webcam.'
+          : 'Upload verified. Move the cable to OTG to use the OV5640 webcam.';
+        codeSheet.uploadResult('success', result);
+        await disconnect(result);
+        return;
+      }
       if (!native) {
         codeSheet.uploadResult('warning', 'Upload verified. Move this same cable to the left OTG port below RST and choose Connect ESP32 again.');
         await disconnect();
@@ -406,6 +430,11 @@ function clearPoints() {
 
 // Request one frame at a time. Mouse actions and full-size captures have priority.
 function stopLive() {
+  if (webcam) {
+    webcam.abort();
+    webcam = undefined;
+    message('Webcam paused. Choose Live video to resume.');
+  }
   if (!live) return;
   live = false;
   typingFrame = undefined;
@@ -426,6 +455,7 @@ window.addEventListener('esp-program-change', () => {
 });
 
 function startLive() {
+  if (webcamMode()) return startWebcam(false);
   if (!matchesProgram() || task || live) return;
   const session = ++streamId;
   const native = isNativePort(port.getInfo());
@@ -519,6 +549,47 @@ function startLive() {
   }
   next();
 }
+function startWebcam(still) {
+  if (webcam || task || flashing || document.hidden || el('pane').hidden) return;
+  const session = webcam = new AbortController();
+  const badge = el('live-status');
+  live = true;
+  freshFrame = false;
+  badge.hidden = false;
+  badge.textContent = 'Opening webcam…';
+  badge.title = '';
+  message('Allow camera access and choose Pico Lab OV5640 if prompted.');
+  update();
+  let sampleStart = performance.now(), frames = 0, rate = '';
+  playWebcam(session.signal, bitmap => {
+    aim.setPhoto(bitmap, !still, true);
+    if (still) {
+      freezeWebcam();
+      return;
+    }
+    const now = performance.now();
+    if (!freshFrame) sampleStart = now;
+    else frames++;
+    if (now - sampleStart >= 1000) {
+      rate = (1000 * frames / (now - sampleStart)).toFixed(1) + ' fps · ';
+      frames = 0;
+      sampleStart = now;
+    }
+    badge.textContent = 'Live · ' + rate + bitmap.width + '×' + bitmap.height;
+    if (!freshFrame) {
+      freshFrame = true;
+      message('Pico Lab OV5640 · USB webcam. Choose Capture to keep a frame.');
+      update();
+    } else focus.sample();
+  }, reason => {
+    stopLive();
+    message(reason, true);
+  });
+}
+function freezeWebcam() {
+  stopLive();
+  message('Photo captured. Choose Save JPEG to download it.');
+}
 el('live').onclick = () => live ? stopLive() : startLive();
 function pauseController() {
   keyboard.cancel();
@@ -545,6 +616,7 @@ async function capture(check) {
   message(cameraOnly() ? 'Photo captured. Choose Save JPEG to download it.' : state === 'READY' ? 'Photo captured locally.' : pair);
 }
 el('capture').onclick = () => {
+  if (webcamMode()) return webcam && freshFrame ? freezeWebcam() : startWebcam(true);
   stopLive();
   run(check => {
     clearPoints();
@@ -688,7 +760,7 @@ window.addEventListener('pagehide', () => {
   // READY and WAIT both identify the camera. An unconfirmed port, a stopped
   // session or a board in the bootloader must remain a manual selection.
   saveForReload(state && !flashing ? port : null, !el('pane').hidden);
-  if (port || task) disconnect();
+  if (port || task || webcam) disconnect();
 });
 message(offline());
 update();

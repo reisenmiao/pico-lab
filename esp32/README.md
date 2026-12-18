@@ -6,17 +6,17 @@ uploading. The bootloader cannot identify the camera wiring. Connect the
 **left OTG socket below RST** with a single USB-C data cable, with the
 lens facing you and both ports at the bottom. Leave the right TTL port empty.
 The S3 uses [USB Serial/JTAG](https://docs.espressif.com/projects/esp-idf/en/v4.4.7/esp32s3/api-guides/usb-serial-jtag-console.html)
-in device mode for flashing and the camera protocol. The same cable powers
+for flashing and the iPhone controller. Camera only uses the same socket
+as a UVC webcam after reboot. The same cable powers
 the board. If the camera or board overheats, stop using it. Have it inspected
 or replaced before reconnecting it, even for an upload.
 
 ## Select the program
 
 * [Camera only](https://reisenmiao.github.io/pico-lab/?project=18&program=camera&sheet=controller,code)
-  sends JPEGs over native USB Serial/JTAG. It has no BLE, Wi-Fi, phone controls
-  or AI client. It works with the course controller in Chrome or Edge. It
-  does not enumerate as a UVC webcam. **Save JPEG** downloads the full image
-  at its native resolution with the selected rotation.
+  appears as **Pico Lab OV5640** in browser and desktop webcam apps. It uses
+  MJPEG over USB Video Class (UVC) with no BLE, Wi-Fi, phone controls or AI.
+  **Save JPEG** saves a local 640 × 480 image with the selected rotation.
 * [iPhone controls](https://reisenmiao.github.io/pico-lab/?project=18&program=iphone&sheet=controller,code)
   uses the camera and sends mouse and keyboard reports to the iPhone over BLE.
 
@@ -24,7 +24,35 @@ Changing the selection adjusts the sheets and the upload target.
 **Upload** replaces the board's program immediately. Live video
 stays paused on connection, on reload and when switching programs.
 
-## Reconnect on refresh
+## Camera only
+
+The [OV5640 example](https://github.com/LK-Hour/Webcam-ESP32) supplies the
+[pin map and VGA profile](https://github.com/LK-Hour/Webcam-ESP32/blob/main/sdkconfig.defaults).
+The stream targets 15 fps. Actual rates depend on the scene, USB host and
+camera. The OV5640 runs continuously during streaming with two JPEG buffers
+in PSRAM. A dedicated transfer buffer holds one JPEG up to 60 KiB so USB
+and capture can overlap. Invalid or oversized frames are skipped.
+
+The accompanying [uvc_video.c](../assets/arduino/esp32/uvc_video.c) adapts
+[TinyUSB 0.16.0](https://github.com/hathach/tinyusb/blob/0.16.0/src/class/video/video_device.c)
+under its MIT license. It uses a 960-byte isochronous endpoint, keeps probe
+requests separate from frame data and handles host stops and transfer errors.
+Closing the stream or suspending USB puts the OV5640 in standby, releases
+the camera driver and stops XCLK. A watchdog also requests standby when no
+transfer has succeeded for two seconds. A blocked camera call can delay it.
+Standby still supplies power and cannot protect against hardware faults.
+
+**Live video** and **Capture** request browser camera permission. The
+controller uses the named camera when device names are visible. If the
+browser opens another camera before names become available, the controller
+immediately releases it without displaying or saving its images. Capture
+freezes a native frame. A short blackout retains the last valid picture.
+After three seconds of solid black or eight seconds without frames, the
+controller releases the webcam. Check the lens and lighting, close other
+camera apps and restart Live video. The controller also releases the stream
+on Pause, hiding the sheet, switching programs, or leaving the page.
+
+## Reconnect on refresh for serial programs
 
 After **Connect ESP32** identifies the Chapter 18 firmware, refreshing the
 same tab reopens USB automatically. The browser must still have permission
@@ -44,15 +72,16 @@ interruptions within 15 seconds leave USB disconnected.
 
 **Upload** starts writing the selected bundled program. **Run** uses the
 sketch on **Code**. Both start directly once a port is selected. The
-terminal follows the sketch on the same pages. Use **Previous** and **Next**
+progress and status appear between dashed lines above Terminal, after the
+sketch on the same pages. Use **Previous** and **Next**
 to read the log, or **Last** to follow new output. Other sheets stay open.
 Keep the board connected through verification.
 
 `verifyFirmware(progress, undefined, 'camera')` checks the SHA-256 digest of each of the four
 bundled files in `firmware/s3/` without accessing a serial port.
 `flash(port, progress, 's3', undefined, 'camera')` checks the same files before opening the selected,
-closed Web Serial port. It releases the port after the transfer so the
-controller can reconnect on that port. Both functions report progress
+closed Web Serial port. It releases the port after the transfer. Only the
+iPhone program reconnects over serial. Both functions report progress
 through an optional `(percent, detail)` callback. The default program is `'iphone'`.
 
 For an edited sketch, pass the local compiler's response to
@@ -78,8 +107,11 @@ not request a whole-chip erase. If automatic reset fails, hold BOOT (IO0),
 tap RST, then release BOOT while the uploader waits. Press RST with BOOT
 released if the camera does not start after verification.
 
-Select Espressif USB JTAG/serial (`303a:1001`) for native upload and control.
-If the port disappears after verification, reconnect with **Connect ESP32**.
+Select Espressif USB JTAG/serial (`303a:1001`) for native upload.
+For Camera only the serial port disappears after verification. Start the
+webcam from the Controller. To upload again, close camera apps, hold BOOT,
+tap RST, release BOOT and choose **Connect ESP32**.
+For iPhone controls, reconnect with **Connect ESP32** if needed.
 As a recovery option you can upload through the right TTL bridge, then move
 the same cable to OTG and reconnect. The controller still supports older
 TTL firmware at 460800 baud. Both paths verify all four flash regions.
@@ -99,7 +131,7 @@ retains each pointer from `inputReport()`. Report 1 carries three mouse
 bytes. Report 2 carries eight keyboard bytes and has a one-byte LED output.
 The report references carry the IDs outside the payloads.
 
-## Serial commands
+## Serial commands for iPhone controls and earlier firmware
 
 Open the OTG port with Web Serial. The host sets 115200 as nominal line
 coding. Hardware CDC transfers USB packets independently of that value.
@@ -114,7 +146,7 @@ that only one component handles the binary stream.
 
 | Command | Reply or action |
 | --- | --- |
-| `HELLO` | `CAM18 1 CAMERA` for Camera only, or `CAM18 1 READY` or `CAM18 1 WAIT` for iPhone controls |
+| `HELLO` | `CAM18 1 CAMERA` for older serial Camera only, or `CAM18 1 READY` or `CAM18 1 WAIT` for iPhone controls |
 | `KBD` | `KBD READY` or `KBD WAIT` for the keyboard |
 | `FRAME` | One 320 × 240 preview |
 | `SHOT` | One 1024 × 768 photo |
@@ -129,7 +161,7 @@ pressing, the sketch attempts to release the button even on interruption.
 The iPhone decides whether to accept the gesture. Enter any passcode
 directly on the phone.
 
-Camera only accepts just `HELLO`, `FRAME` and `SHOT`. Each image reply starts
+Older serial Camera only accepts just `HELLO`, `FRAME` and `SHOT`. Each image reply starts
 with `JPEG n` (or `JPEG n OV5640` when Camera only detects that sensor)
 followed by LF and exactly `n` binary
 bytes. There is no trailing newline. The [camera driver](https://github.com/espressif/esp32-camera#readme)
@@ -169,7 +201,13 @@ Avoid automatically resending a key after an error.
 
 Use Espressif's [Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/tree/2.0.17).
 For [Camera only](../assets/arduino/esp32/Project_18_S3_Camera_Only.ino), use
-`Project_18_S3_Camera_Only` for the sketch folder and the final argument below.
+the folder `Project_18_S3_Camera_Only` with both the sketch and `uvc_video.c`
+from the downloadable kit. Select USB-OTG (TinyUSB) and disable USB CDC On Boot.
+
+```sh
+arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,USBMode=default,CDCOnBoot=default,UploadMode=default,DebugLevel=none --build-path out-uvc Project_18_S3_Camera_Only
+```
+
 For iPhone controls, use the following build.
 Place the [source sketch](../assets/arduino/esp32/Project_18_S3_Camera_Mouse.ino)
 in a directory named `Project_18_S3_Camera_Mouse`. Its SHA-256 digest is
@@ -191,8 +229,8 @@ and build paths can change the binary digest between builds.
 The bundled `camera-mouse.bin` contains 965,616 bytes with SHA-256
 `6f50e63653010a4987d6c6ddb8728480aa5ab55228bf674af302ea63eb8136c2`.
 
-The bundled `camera-only.bin` contains 320,480 bytes with SHA-256
-`72b666f1f2fb076efd8978c05d1971255919e100b16f0656bd641e8df3763c70`.
+The bundled `camera-only.bin` contains 345,488 bytes with SHA-256
+`5e2277f0925b003760490b9d6d09c1e94e198924e6afd4dc6e2fee72758f2194`.
 
 Copy the following files into `firmware/s3/`.
 

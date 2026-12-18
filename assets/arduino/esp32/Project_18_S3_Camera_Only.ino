@@ -1,36 +1,75 @@
 // Pico Lab 18 | USB camera only | ESP32-S3-CAM N16R8 + OV5640 | Arduino ESP32 2.0.17
 // ESP32S3 Dev Module, 16 MB flash, QIO 80 MHz, 16M Flash (3MB APP/9.9MB FATFS),
-// OPI PSRAM, Hardware CDC and JTAG, USB CDC On Boot enabled, Core Debug Level None.
-// Connect the left USB-C port marked OTG. Leave the right TTL port empty.
-// FRAME and SHOT leave XCLK off for at least one second between images.
-// The sensor still has power. Stop using hardware that gets unusually hot.
-// HELLO identifies the board. Only FRAME and SHOT request images.
+// OPI PSRAM, USB-OTG (TinyUSB), USB CDC On Boot disabled, Core Debug Level None.
+// Use OTG below RST. For the next upload hold BOOT, tap RST and release BOOT.
+// The OV5640 still receives power in standby. Unplug unusually hot hardware.
+// Camera wiring and UVC design: https://github.com/LK-Hour/Webcam-ESP32
+// Keep uvc_video.c from the Chapter 18 kit beside this sketch for Arduino IDE.
+// https://github.com/hathach/tinyusb/tree/0.16.0/examples/device/video_capture
 #include <Arduino.h>
+#include <USB.h>
+#include <esp32-hal-tinyusb.h>
+#include <tusb.h>
+#include <device/usbd_pvt.h>
+#include <esp_camera.h>
+#include <atomic>
 
-#if !defined(CONFIG_IDF_TARGET_ESP32S3)
-#error "Select ESP32S3 Dev Module for the dual USB-C ESP32-S3-CAM."
-#elif !ARDUINO_USB_MODE || !ARDUINO_USB_CDC_ON_BOOT
-#error "Select Hardware CDC and JTAG and enable USB CDC On Boot for the OTG port."
+#if !defined(CONFIG_IDF_TARGET_ESP32S3) || !CFG_TUD_VIDEO
+#error "Select ESP32S3 Dev Module with TinyUSB video support."
+#elif ARDUINO_USB_MODE || ARDUINO_USB_ON_BOOT
+#error "Select USB-OTG (TinyUSB) and disable USB CDC, MSC and DFU on boot."
 #elif !defined(BOARD_HAS_PSRAM) || !defined(CONFIG_SPIRAM_MODE_OCT)
 #error "Select OPI PSRAM for the N16R8 module."
 #endif
 
-#include <esp_camera.h>
-#include <esp_log.h>
-#include <hal/usb_serial_jtag_ll.h>
+constexpr uint8_t cameraClockPin = 15;
+constexpr uint32_t fps = 15;
+constexpr uint32_t frameInterval = 10000000 / fps;  // UVC units of 100 ns.
+constexpr uint16_t packetSize = 960;  // Must match uvc_video.c.
+constexpr uint32_t maxJpeg = 60 * 1024;
+static_assert(maxJpeg <= (packetSize - 2) * (1000 / fps), "Frame exceeds USB budget");
+extern "C" uint16_t webcam_packet_size(void);
 
-constexpr uint8_t cameraClockPin = 15;  // XCLK on the ESP32-S3-EYE pin map.
-constexpr uint32_t cameraRestMs = 1000;
-bool cameraReady = false, cameraFault = false;
-bool ov5640 = false;
-uint32_t cameraStoppedMs = 0;
+// UVC 1.5: control interface 0, OV5640 input 1, streaming output 2.
+// Alternate setting 0 is idle. Setting 1 opens the isochronous IN pipe.
+constexpr uint8_t streamEP = 0x81;
+const uint8_t webcamDescriptor[] = {
+  TUD_VIDEO_DESC_IAD(0, 2, 0),
+  TUD_VIDEO_DESC_STD_VC(0, 0, 0),
+  TUD_VIDEO_DESC_CS_VC(0x0150,
+    TUD_VIDEO_DESC_CAMERA_TERM_LEN + TUD_VIDEO_DESC_OUTPUT_TERM_LEN, 27000000, 1),
+  TUD_VIDEO_DESC_CAMERA_TERM(1, 0, 0, 0, 0, 0, 0),
+  TUD_VIDEO_DESC_OUTPUT_TERM(2, VIDEO_TT_STREAMING, 0, 1, 0),
+  TUD_VIDEO_DESC_STD_VS(1, 0, 0, 0),
+  TUD_VIDEO_DESC_CS_VS_INPUT(1, TUD_VIDEO_DESC_CS_VS_FMT_MJPEG_LEN +
+    TUD_VIDEO_DESC_CS_VS_FRM_MJPEG_CONT_LEN + TUD_VIDEO_DESC_CS_VS_COLOR_MATCHING_LEN,
+    streamEP, 0, 2, 0, 0, 0, 0),
+  TUD_VIDEO_DESC_CS_VS_FMT_MJPEG(1, 1, 0, 1, 0, 0, 0, 0),
+  TUD_VIDEO_DESC_CS_VS_FRM_MJPEG_CONT(1, 0, 640, 480, 8 * 1024, 8 * maxJpeg * fps,
+    maxJpeg, frameInterval, frameInterval, frameInterval, frameInterval),
+  TUD_VIDEO_DESC_CS_VS_COLOR_MATCHING(VIDEO_COLOR_PRIMARIES_BT709,
+    VIDEO_COLOR_XFER_CH_BT709, VIDEO_COLOR_COEF_SMPTE170M),
+  TUD_VIDEO_DESC_STD_VS(1, 1, 1, 0),
+  TUD_VIDEO_DESC_EP_ISO(streamEP, packetSize, 1)
+};
+
+uint16_t describeWebcam(uint8_t* dst, uint8_t* itf) {
+  if (*itf != 0 || tinyusb_get_free_in_endpoint() != (streamEP & 0x0F)) return 0;
+  memcpy(dst, webcamDescriptor, sizeof(webcamDescriptor));
+  *itf += 2;
+  return sizeof(webcamDescriptor);
+}
+
+bool cameraReady = false, cameraFault = false, usbStarted = false;
+uint32_t lastSentMs = 0;
+std::atomic<uint32_t> lastGoodMs(0);
+uint8_t warmup = 0;
 
 bool startCamera() {
   if (!psramFound()) return false;
   camera_config_t c = {};
   c.ledc_channel = LEDC_CHANNEL_0;
   c.ledc_timer = LEDC_TIMER_0;
-  // CAMERA_MODEL_ESP32S3_EYE pinout. Camera Y2 through Y9 map to D0 through D7.
   c.pin_pwdn = -1;
   c.pin_reset = -1;
   c.pin_xclk = cameraClockPin;
@@ -43,240 +82,139 @@ bool startCamera() {
   c.pin_pclk = 13;
   c.xclk_freq_hz = 20000000;
   c.pixel_format = PIXFORMAT_JPEG;
-  c.frame_size = FRAMESIZE_XGA;  // 1024 x 768
-  c.jpeg_quality = 10;
+  c.frame_size = FRAMESIZE_VGA;
+  c.jpeg_quality = 12;
   c.fb_location = CAMERA_FB_IN_PSRAM;
-  // Hold the only buffer until XCLK is off so the driver cannot start
-  // another capture while the PC is receiving the current JPEG.
-  c.fb_count = 1;
+  c.fb_count = 2;
   c.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
   if (esp_camera_init(&c) != ESP_OK) return false;
   sensor_t* sensor = esp_camera_sensor_get();
-  if (!sensor) return false;
-  ov5640 = sensor->id.PID == OV5640_PID;
+  cameraReady = true;
+  if (!sensor || sensor->id.PID != OV5640_PID) return false;
+  warmup = 3;
+  lastGoodMs = millis();
   return true;
 }
 
-// The driver probes the fitted module. Only the OV5640 uses this register
-// here. Change just SYSTEM_CTRL0 bit 6 (software sleep), never bit 7 (reset).
-// SCCB needs the camera clock running on both sides of the sleep interval.
-bool setCameraSleep(bool asleep) {
-  if (!ov5640) return true;
-  sensor_t* sensor = esp_camera_sensor_get();
-  if (!sensor || !sensor->set_reg ||
-      sensor->set_reg(sensor, 0x3008, 0x40, asleep ? 0x40 : 0) != 0) {
-    cameraFault = true;  // Keep the clock low and reject further captures.
-    return false;
+// Keep auto exposure, white balance and the camera clock running throughout
+// the stream. At stop, put the OV5640 into standby and release both buffers.
+// A new stream gets a clean sensor and DMA initialization.
+void stopCamera() {
+  if (cameraReady) {
+    sensor_t* sensor = esp_camera_sensor_get();
+    if (sensor && sensor->id.PID == OV5640_PID &&
+        (!sensor->set_reg || sensor->set_reg(sensor, 0x3008, 0x40, 0x40) != 0)) cameraFault = true;
+    if (esp_camera_deinit() != ESP_OK) cameraFault = true;
+    cameraReady = false;
   }
-  if (!asleep) delay(10);
-  return true;
-}
-
-// On this S3 the LCD_CAM peripheral supplies XCLK even with no USB reader.
-// Detach it from the sensor and hold the pin low. There is no PWDN pin.
-void stopCameraClock() {
-  if (cameraReady && !cameraFault) setCameraSleep(true);
   pinMatrixOutDetach(cameraClockPin, false, false);
   pinMode(cameraClockPin, OUTPUT);
   digitalWrite(cameraClockPin, LOW);
-  cameraStoppedMs = millis();
 }
 
-// A USB reset invalidates the current request. The core's passive SOF monitor
-// can briefly report a missing host, so allow a few bus frames to recover.
-bool usbPresent() {
-  for (int retry = 0; retry <= 8; ++retry) {
-    if (USB_SERIAL_JTAG.int_raw.usb_bus_reset_int_raw) return false;
-    if (HWCDC::isPlugged()) return true;
-    if (retry < 8) delay(1);
-  }
-  return false;
+bool streaming() {
+  return tud_ready() && tud_video_n_streaming(0, 0);
 }
 
-bool wakeCamera() {
-  if (cameraFault) return false;
-  if (!cameraReady) {
-    // Allocate the driver and PSRAM buffers only on the first image request.
-    cameraReady = startCamera();
-    if (!cameraReady) {
-      cameraFault = true;
-      stopCameraClock();
-      return false;
-    }
-  } else {
-    // Include USB transfer time in the quiet interval. Even a client
-    // requesting consecutive frames cannot keep the clock running.
-    const uint32_t elapsed = millis() - cameraStoppedMs;
-    if (elapsed < cameraRestMs) delay(cameraRestMs - elapsed);
-    if (!usbPresent()) return false;
-    pinMatrixOutAttach(cameraClockPin, CAM_CLK_IDX, false, false);
-    delay(10);
-    if (!setCameraSleep(false)) {
-      stopCameraClock();
-      return false;
-    }
-  }
-  return true;
+// Copy the selected JPEG into a separate USB buffer. The camera can reuse
+// both PSRAM buffers while TinyUSB sends the previous frame packet by packet.
+uint8_t* usbImage = nullptr;
+size_t imageBytes = 0;
+std::atomic<bool> queued(false), sending(false);
+std::atomic<uint32_t> session(0);
+uint32_t frameSession = 0;
+bool stalled = false;
+
+void tud_video_frame_xfer_complete_cb(uint_fast8_t, uint_fast8_t) {
+  lastGoodMs = millis();
+  sending = false;
 }
 
-// One command at a time. Use the S3 USB Serial/JTAG FIFO directly to avoid
-// the HWCDC 2.0.17 TX interrupt race and a second queue of stale JPEG bytes.
-bool usbWrite(const uint8_t* data, size_t length) {
-  constexpr size_t packet = USB_SERIAL_JTAG_PACKET_SZ_BYTES;
-  const uint32_t started = millis();
-  uint32_t lastProgress = started, lastYield = started;
-  while (length) {
-    const uint32_t now = millis();
-    if (now - started >= 12000 || now - lastProgress >= 1500 || !usbPresent()) return false;
-    // Finish each reply with a short packet, even for multiples of 64.
-    // This lets the host complete a bulk read without waiting for more data.
-    const size_t count = length > packet ? packet : length == packet ? packet - 1 : length;
-    const size_t written = usb_serial_jtag_ll_write_txfifo(data, count);
-    if (written) {
-      usb_serial_jtag_ll_txfifo_flush();
-      data += written;
-      length -= written;
-      lastProgress = now;
-    }
-    if (now - lastYield >= 4 || (!written && now - lastProgress >= 1)) {
-      delay(1);
-      lastYield = millis();
-    } else if (!written) {
-      delayMicroseconds(10);
-    }
-  }
-  return true;
+extern "C" void webcam_dropped(void) {
+  sending = false;
 }
 
-bool reply(const char* line) {
-  return usbWrite((const uint8_t*)line, strlen(line));
+// The companion driver also reports alternate setting 0 and USB reset.
+// These cancel an in-flight frame without a normal completion callback.
+extern "C" void webcam_closed(void) {
+  ++session;
+  sending = false;
 }
 
-// A queued buffer can still hold an old frame even when its width/height
-// metadata already reflects the new sensor mode. Read the actual JPEG's SOF.
-bool matchesPhoto(const camera_fb_t* frame, bool preview) {
-  const uint8_t* data = frame->buf;
-  const size_t len = frame->len;
-  if (!data || len < 100 || len > 600000 || data[0] != 0xFF || data[1] != 0xD8 ||
-      data[len - 2] != 0xFF || data[len - 1] != 0xD9) return false;
-  size_t i = 2;
-  while (i < len && data[i] == 0xFF) {
-    while (i < len && data[i] == 0xFF) ++i;
-    if (i + 3 > len) return false;
-    const uint8_t marker = data[i++];
-    const size_t size = (data[i] << 8) | data[i + 1];
-    if (size < 2 || i + size > len || marker == 0xDA) return false;
-    if (marker == 0xC0) {
-      if (size < 8) return false;
-      const int height = (data[i + 3] << 8) | data[i + 4];
-      const int width = (data[i + 5] << 8) | data[i + 6];
-      return preview ? width == 320 && height == 240 : width == 1024 && height == 768;
-    }
-    i += size;
-  }
-  return false;
+int tud_video_commit_cb(uint_fast8_t, uint_fast8_t, video_probe_and_commit_control_t const*) {
+  webcam_closed();
+  return VIDEO_ERROR_NONE;
 }
 
-// FRAME and SHOT each return one JPEG. The host chooses when to request another.
-void sendPhoto(bool preview) {
-  if (!usbPresent()) return;
-  const bool coldStart = !cameraReady;
-  if (!wakeCamera()) {
-    reply("ERR Camera unavailable. Disconnect and check the module and PSRAM.\n");
-    return;
-  }
-  static framesize_t activeSize = FRAMESIZE_XGA;
-  const framesize_t requested = preview ? FRAMESIZE_QVGA : FRAMESIZE_XGA;
-  const bool switching = requested != activeSize;
-  if (switching) {
-    sensor_t* sensor = esp_camera_sensor_get();
-    if (!sensor || sensor->set_framesize(sensor, requested) != 0 ||
-        sensor->set_quality(sensor, preview ? 20 : 10) != 0) {
-      activeSize = FRAMESIZE_INVALID;  // Retry both settings on the next request.
-      stopCameraClock();
-      reply("ERR Camera mode change failed\n");
-      return;
-    }
-    activeSize = requested;
-  }
-  // Allow exposure and size changes to settle. Between previews the only
-  // buffer was held until XCLK stopped, so there is no queued old JPEG.
-  const int discard = coldStart || switching || !preview ? 2 : 0;
-  for (int attempt = 0; attempt < discard + 4; ++attempt) {
-    if (!usbPresent()) break;
-    camera_fb_t* frame = esp_camera_fb_get();
-    if (!frame) break;
-    if (attempt >= discard && matchesPhoto(frame, preview)) {
-      stopCameraClock();
-      if (cameraFault) {
-        esp_camera_fb_return(frame);
-        reply("ERR Camera sleep failed. Disconnect the board.\n");
-        return;
-      }
-      char header[24];
-      snprintf(header, sizeof(header), "JPEG %u%s\n", (unsigned)frame->len, ov5640 ? " OV5640" : "");
-      // Never append an error message to an interrupted binary reply.
-      if (reply(header)) usbWrite(frame->buf, frame->len);
-      esp_camera_fb_return(frame);
-      return;
-    }
-    esp_camera_fb_return(frame);
-  }
-  stopCameraClock();
-  reply("ERR Capture failed\n");
-}
-
-void command(const char* line) {
-  if (!strcmp(line, "HELLO")) {
-    reply("CAM18 1 CAMERA\n");
-  } else if (!strcmp(line, "FRAME")) {
-    sendPhoto(true);
-  } else if (!strcmp(line, "SHOT")) {
-    sendPhoto(false);
-  } else {
-    reply("ERR Bad command\n");
-  }
+// Serialize submission with USB configuration changes on the TinyUSB task.
+void sendFrame(void*) {
+  const uint32_t lastSuccess = lastGoodMs.load();
+  sending = streaming() && session == frameSession && millis() - lastSuccess <= 2000 &&
+            tud_video_n_frame_xfer(0, 0, usbImage, imageBytes);
+  queued = false;
 }
 
 void setup() {
-  stopCameraClock();
-  // This sketch owns both directions on the native port. Do not start
-  // Serial.begin() or print debug logs into the binary image stream.
-  esp_log_level_set("*", ESP_LOG_NONE);
-  usb_serial_jtag_ll_enable_bus_clock(true);
-  // Keep the S3's internal PHY on USB Serial/JTAG, as in HWCDC::begin().
-  USB_SERIAL_JTAG.conf0.phy_sel = 0;
-  USB_SERIAL_JTAG.conf0.pad_pull_override = 0;
-  USB_SERIAL_JTAG.conf0.dp_pullup = 1;
-  USB_SERIAL_JTAG.conf0.usb_pad_enable = 1;
-  usb_serial_jtag_ll_disable_intr_mask(USB_SERIAL_JTAG_LL_INTR_MASK);
+  stopCamera();
+  if (!psramFound() || webcam_packet_size() != packetSize) return;
+  usbImage = (uint8_t*)ps_malloc(maxJpeg);
+  if (!usbImage) return;
+  // Use the Arduino TinyUSB product ID, separate from the ROM programmer.
+  USB.PID(0x0002);
+  USB.productName("Pico Lab OV5640");
+  USB.manufacturerName("Pico Lab");
+  USB.serialNumber("__MAC__");
+  USB.usbAttributes(0);
+  if (tinyusb_enable_interface(USB_INTERFACE_CUSTOM, sizeof(webcamDescriptor), describeWebcam) == ESP_OK)
+    usbStarted = USB.begin();
 }
 
 void loop() {
-  // Reject the whole line on overflow or binary input, including a bad prefix.
-  static char line[32];
-  static unsigned used = 0;
-  static bool invalid = false;
-  if (USB_SERIAL_JTAG.int_raw.usb_bus_reset_int_raw) {
-    usb_serial_jtag_ll_clr_intsts_mask(USB_SERIAL_JTAG_INTR_BUS_RESET);
-    used = 0;
-    invalid = false;
-  }
-  uint8_t c;
-  while (usb_serial_jtag_ll_read_rxfifo(&c, 1) == 1) {
-    if (c == '\n') {
-      if (used && line[used - 1] == '\r') --used;
-      line[used] = '\0';
-      if (invalid) reply("ERR Bad command\n");
-      else if (usbPresent()) command(line);
-      memset(line, 0, sizeof(line));
-      used = 0;
-      invalid = false;
-    } else if (used >= sizeof(line) - 1 || (c != '\r' && (c < 32 || c > 126))) {
-      invalid = true;
-    } else {
-      line[used++] = (char)c;
-    }
-  }
   delay(2);
+  if (!usbStarted || cameraFault) return;
+  const uint32_t current = session;
+  if (!streaming() || current != frameSession) {
+    if (cameraReady) stopCamera();
+    stalled = false;
+    if (!queued) frameSession = current;
+    return;
+  }
+  if (stalled) return;
+  const uint32_t lastSuccess = lastGoodMs.load();
+  if (cameraReady && millis() - lastSuccess > 2000) {
+    // A stalled host cannot keep the sensor running. Leave the USB buffer
+    // untouched until the transfer completes or the host closes the pipe.
+    stopCamera();
+    stalled = true;
+    return;
+  }
+  if (queued || sending) return;
+  if (!cameraReady && !startCamera()) {
+    stopCamera();
+    cameraFault = true;
+    return;
+  }
+  if (!warmup && millis() - lastSentMs < 1000 / fps) return;
+  camera_fb_t* frame = esp_camera_fb_get();
+  if (!frame) {
+    stopCamera();
+    stalled = true;
+    return;
+  }
+  const size_t n = frame->len;
+  const uint8_t* p = frame->buf;
+  bool valid = streaming() && current == session && frame->format == PIXFORMAT_JPEG &&
+               p && n >= 100 && n <= maxJpeg && p[0] == 0xff && p[1] == 0xd8 &&
+               p[n-2] == 0xff && p[n-1] == 0xd9;
+  if (warmup) {
+    --warmup;
+    valid = false;
+  }
+  if (valid) memcpy(usbImage, p, n);
+  esp_camera_fb_return(frame);
+  if (!valid) return;
+  imageBytes = n;
+  lastSentMs = millis();
+  queued = true;
+  usbd_defer_func(sendFrame, nullptr, false);
 }

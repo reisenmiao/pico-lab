@@ -313,7 +313,7 @@
     }
     const figure = circuits[track.value][chapter];
     const s3 = figure === 'esp32-s3-camera-usb';
-    const src = s3 ? 'assets/circuits/esp32-s3-camera-usb.svg?v=s3-terminal-1'
+    const src = s3 ? 'assets/circuits/esp32-s3-camera-usb.svg?v=s3-uvc-1'
       : wiring ? timerAsset('assets/circuits/' + wiring.circuit)
       : figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
       : figure === 'arduino-battery-power'
@@ -338,7 +338,7 @@
     get('circuit-title').textContent = wiring ? 'Timer phone lock · ' + wiring.label + ' wiring' : subject;
     let note = '';
     if (s3 && cameraOnly()) {
-      note = 'For the diymore ESP32-S3-CAM N16R8 with OV5640, connect one USB-C data cable to the left OTG port below RST. Leave TTL empty. Select Espressif USB JTAG/serial, then choose Upload to replace the board program. Follow progress in the terminal after the sketch. The preview stays paused until you start it.';
+      note = 'For the diymore ESP32-S3-CAM N16R8 with OV5640, connect one USB-C data cable to the left OTG port below RST. Leave TTL empty. Select Espressif USB JTAG/serial, then choose Upload to replace the board program. After reset, open Live video and select Pico Lab OV5640. To upload again, pause video, hold BOOT, tap RST and release BOOT.';
     } else if (s3) {
       note = 'Connect one USB-C data cable to the left OTG port below RST. Leave TTL empty. Choose Connect ESP32, select Espressif USB JTAG/serial and choose Upload. Keep the same cable connected for live video. Pair Pico Lab Mouse in iPhone AssistiveTouch for both mouse and keyboard.';
     } else if (wiring) {
@@ -458,7 +458,7 @@
   function download(label, file, originalName) {
     const link = document.createElement('a');
     link.textContent = label;
-    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino|png|py)$/i.test(file) ? '?v=s3-terminal-1' : '');
+    link.href = fileUrls[track.value + '/' + file] || timerAsset(base + file) + (!espControl.hidden && /\.(pdf|zip|ino|png|c|py)$/i.test(file) ? '?v=s3-uvc-1' : '');
     if (originalName) link.download = originalName;
     else { link.target = '_blank'; link.rel = 'noopener'; }
     get('downloads').append(link);
@@ -476,6 +476,8 @@
     let sheetParts = [], activeSketch = '';
     let consoleOutput = { open: false }, followLast = false;
     let espTerminal = '', returnPage = 0;
+    const result = !prefix && get('build-result');
+    let terminalRange;
     let measuredText = '', measuredSize = '', readingOffset;
     const drafts = new Map();
     let fileKey = '', editing = false, storedLocally = true;
@@ -542,6 +544,14 @@
       get('position').textContent = storedLocally ? 'Saved in this browser' : 'Saved for this session';
       window.dispatchEvent(new CustomEvent('pico-sketch-changed', { detail: { source: activeSketch } }));
     };
+    // Reserve room in the text flow for the live status and its dismiss button.
+    // Keep the controls outside the pre so copying a log never copies the UI.
+    function terminalHeading(continued) {
+      const heading = document.createElement('span');
+      heading.className = 'esp-terminal-title';
+      if (!continued) heading.textContent = terminalRange.text;
+      return heading;
+    }
     function showCode() {
       const start = pageStart();
       const end = start + chunks[chunk].length;
@@ -550,6 +560,10 @@
       for (const part of sheetParts) {
         const visible = part.text.slice(Math.max(0, start - offset), Math.max(0, end - offset));
         offset += part.text.length;
+        if (part === terminalRange) {
+          if (end > part.start && start < part.end) content.append(terminalHeading(start >= part.body));
+          continue;
+        }
         if (!visible) continue;
         if (!part.kind) {
           content.append(visible);
@@ -566,6 +580,10 @@
         content.append(node);
       }
       code.replaceChildren(content);
+      if (terminalRange) {
+        const heading = code.querySelector('.esp-terminal-title');
+        if (heading) result.style.setProperty('--esp-result-top', code.offsetTop + heading.offsetTop + 'px');
+      }
       controls('Code ' + (chunk + 1) + ' / ' + chunks.length, chunk === 0, chunk === chunks.length - 1);
       get('last').setAttribute('aria-pressed', String(followLast));
     }
@@ -575,11 +593,13 @@
       let messageStart = source.length;
       // Measure output together with the sketch. Even a long USB log uses
       // the same line wrapping, page controls and reading position as code.
+      terminalRange = undefined;
       if (espTerminal) {
-        sheetParts[0].text = source.trimEnd() + '\n\n';
-        sheetParts.push({ text: '-', kind: 'span', divider: true }, { text: '\n' },
-          { text: 'Terminal\n', kind: 'span', className: 'esp-terminal-title' },
-          { text: espTerminal, kind: 'span', className: 'esp-terminal-output' });
+        sheetParts[0].text = source.trimEnd() + '\n';
+        const start = sheetParts[0].text.length, title = '\n\nTerminal\n';
+        const body = start + title.length;
+        terminalRange = { text: title, start, body, end: body + espTerminal.length };
+        sheetParts.push(terminalRange, { text: espTerminal, kind: 'span', className: 'esp-terminal-output' });
       }
       if (consoleOutput.open) {
         if (sheetParts.length === 1) sheetParts[0].text = source.trimEnd();
@@ -592,7 +612,9 @@
       const width = code.clientWidth, height = code.clientHeight;
       if (!width || !height) return;
       const style = getComputedStyle(code);
-      const size = [width, height, style.fontSize, style.lineHeight, style.padding].join('/');
+      const statusHeight = terminalRange ? result.offsetHeight : 0;
+      if (terminalRange) code.style.setProperty('--esp-result-height', statusHeight + 'px');
+      const size = [width, height, style.fontSize, style.lineHeight, style.padding, statusHeight].join('/');
       // Anchor by text position across size changes, even when page counts change.
       if (reveal || !text.startsWith(measuredText)) readingOffset = undefined;
       else if (size !== measuredSize && chunks.length) readingOffset ??= pageStart();
@@ -612,11 +634,16 @@
       for (let i = offset; i < text.length;) {
         const newline = text.indexOf('\n', i);
         i = newline < 0 ? text.length : newline + 1;
-        ends.push(i);
+        // Keep both dashed rules, the heading and the first log line together.
+        if (!terminalRange || i <= terminalRange.start || i > terminalRange.body) ends.push(i);
       }
       const maxLines = Math.ceil(height / (parseFloat(style.lineHeight) || 1)) + 1;
       function fits(end) {
-        code.textContent = text.slice(offset, end);
+        if (terminalRange && end > terminalRange.start && offset < terminalRange.end) {
+          const {start, body} = terminalRange;
+          code.replaceChildren(text.slice(offset, start), terminalHeading(offset >= body),
+            text.slice(Math.max(offset, body), end));
+        } else code.textContent = text.slice(offset, end);
         return code.scrollHeight <= height;
       }
       function lastFit(low, high, boundary) {
@@ -638,8 +665,9 @@
         }
         while (high > line && ends[high - 1] > limit) --high;
         const next = lastFit(line, high, n => ends[n - 1]);
+        const first = offset === terminalRange?.start ? terminalRange.body + 1 : offset + 1;
         const end = next > line ? ends[next - 1]
-          : lastFit(offset + 1, Math.min(ends[line], limit), n => n);
+          : lastFit(first, Math.min(ends[line], limit), n => n);
         chunks.push(text.slice(offset, end));
         offset = end;
         line = next;
@@ -749,9 +777,12 @@
     get('prev').onclick = () => moveCodePage(chunk - 1);
     get('next').onclick = () => moveCodePage(chunk + 1);
     get('last').onclick = () => moveCodePage(chunks.length - 1, true);
-    new ResizeObserver(() => {
+    const resize = new ResizeObserver(entries => {
+      if (!espTerminal && entries.every(entry => entry.target === result)) return;
       if (displayedExample && !code.hidden && !pane.hidden) paginate(editor.value);
-    }).observe(code);
+    });
+    resize.observe(code);
+    if (result) resize.observe(result);
     return display;
   }
   const displayExample = createCodeSheet(examplePane, '');
@@ -818,8 +849,8 @@
     // Hiding Code during a transfer leaves its progress and result intact.
     if (file || espControl.hidden || !get('sketch-tools').hasAttribute('data-esp32')) displayExample(file);
     displaySweep(sweep);
-    const imagePath = cameraOnly() ? base + 'esp32/camera-only.webp?v=s3-terminal-1'
-      : timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-terminal-1');
+    const imagePath = cameraOnly() ? base + 'esp32/camera-only.webp?v=s3-uvc-1'
+      : timerAsset(base + (wiring?.preview ?? 'p' + page + '.webp')) + (espControl.hidden ? '' : '?v=s3-uvc-1');
     const kit = isKitLesson();
     const manual = manuals[track.value];
     sheet.hidden = kit;
@@ -910,6 +941,7 @@
     }
     const files = camera ? chapterFiles : [...chapterFiles, ...data.resources];
     for (const f of files) download(f.name, f.file, wiring ? f.file : f.name);
+    if (cameraOnly()) download('uvc_video.c (webcam driver)', 'esp32/uvc_video.c', 'uvc_video.c');
     if (camera) download('USB port photo (PNG)', '../circuits/ESP32-S3-USB.png', 'ESP32-S3-USB.png');
     if (camera && !cameraOnly()) download('camera_mouse.py', 'esp32/camera_mouse.py', 'camera_mouse.py');
     for (const file of data.firmware?.[chapter] || []) {

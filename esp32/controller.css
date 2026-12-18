@@ -156,11 +156,21 @@
 #esp-dialog h2 {font-size:1.4rem;line-height:1.23}
 #esp-dialog p {overflow-wrap:anywhere}
 #esp-dialog form {justify-content:flex-end;gap:8px;margin-top:1.4rem}
-#sketch-tools[data-esp32] ~ #build-result {overflow:visible;max-height:none}
+/* Place the shared live controls in the reserved space above each Terminal page. */
+.stage:has(> #sketch-tools[data-esp32]), #sketch-tools[data-esp32] ~ #code {position:relative}
+#sketch-tools[data-esp32] ~ #build-result {
+  position:absolute;inset-inline:0;top:calc(var(--esp-result-top,0px) + 6px);
+  border-block:1px dashed #819990;overflow:visible;max-height:none;visibility:hidden
+}
+#sketch-tools[data-esp32] ~ #code:not([hidden]):has(.esp-terminal-title) ~ #build-result {visibility:visible}
 #sketch-tools[data-esp32] ~ #build-result .build-line {flex-wrap:nowrap}
 #build-result[data-upload][data-state="success"] [role="status"] {color:var(--lime)}
 #build-result[data-state="warning"] [role="status"] {color:#ffd69b}
-#code .esp-terminal-title {color:var(--lime)}
+#code .esp-terminal-title {
+  display:block;white-space:normal;color:var(--lime);
+  padding-top:calc(var(--esp-result-height,0px) + 12px)
+}
+#code .esp-terminal-title:empty::after {content:"Terminal"}
 #code .esp-terminal-output {color:#c1d9d4}
 #esp-progress {display:block;width:100%;height:.65rem;accent-color:var(--lime);margin:.45rem 0 0}
 #esp-review {display:block;max-height:42dvh;max-width:100%;margin:1em auto 0}
