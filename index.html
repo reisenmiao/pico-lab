@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=s3-code-2">
-<link rel="stylesheet" href="esp32/controller.css?v=s3-code-2">
-<script type="module" src="esp32/controller.js?v=s3-code-2"></script>
-<script defer src="pico-catalog.js?v=s3-code-2"></script>
+<link rel="stylesheet" href="pico-course.css?v=s3-tap-1">
+<link rel="stylesheet" href="esp32/controller.css?v=s3-tap-1">
+<script type="module" src="esp32/controller.js?v=s3-tap-1"></script>
+<script defer src="pico-catalog.js?v=s3-tap-1"></script>
 <script defer src="pico-period.js?v=period-clock-5"></script>
 <script defer src="sim-lcd.js?v=course-layout-3"></script>
 <script defer src="pico-simulator.js?v=period-clock-5"></script>
-<script defer src="pico-course.js?v=s3-code-2"></script>
+<script defer src="pico-course.js?v=s3-tap-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -336,13 +336,12 @@
                   <button type="button" aria-label="Move right" data-x="1" data-y="0" disabled>→</button>
                   <button type="button" aria-label="Move down" data-x="0" data-y="1" disabled>↓</button>
                 </div>
-                <div><button id="esp-click" type="button" disabled>Click once</button>
-                  <p>Check the pointer on your iPhone first.</p></div>
+                <div><button id="esp-click" type="button" disabled>Click once</button></div>
               </div>
             </div>
             <div class="esp-aim">
               <div class="esp-heading"><h3>Aim with camera</h3><span id="esp-scale"></span></div>
-              <p id="esp-instruction">Capture a photo and drag across the screen to crop it.</p>
+              <p id="esp-instruction">Choose Live video, then drag across the iPhone screen to crop it.</p>
               <div class="esp-tools">
                 <button type="button" id="esp-measure" disabled>Measure</button>
                 <button type="button" id="esp-move" disabled>Move to target</button>
@@ -351,17 +350,19 @@
             </div>
             <details id="esp-ai">
               <summary>Find a target with AI</summary>
-              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-code-2" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
+              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-tap-1" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
               <input id="esp-pair" type="password" maxlength="16" placeholder="Session code" aria-label="Vision session code" autocomplete="off" spellcheck="false">
               <input id="esp-label" type="text" maxlength="240" aria-label="Describe the target" placeholder="The gold Star button" autocomplete="off">
               <button type="button" id="esp-find" disabled>Review photo</button>
             </details>
             <details id="esp-help">
               <summary>USB &amp; iPhone setup</summary>
+              <p id="esp-stream-info" hidden></p>
               <p>With the camera facing you and ports at the bottom, connect the <b>ESP32-S3 N16R8</b> to your computer with a USB-C data cable in the <b>right TTL port</b> below BOOT. Leave OTG empty.</p>
               <p>Use desktop Edge or Chrome. Close other serial apps. Choose <b>Connect ESP32</b> and the serial port, then <b>Upload</b> once. Leave USB connected.</p>
               <p>On your iPhone turn on <b>Settings → Accessibility → Touch → AssistiveTouch</b>. Turn off Dwell Control. Choose <b>Devices → Bluetooth Devices → Pico Lab Mouse</b>. Check the connection with ↻.</p>
-              <p>Try the <a href="https://reisenmiao.github.io/pico-lab/?project=18&amp;sheet=practice" target="_blank" rel="noopener">Practice targets</a> on your phone. Live video stays in your browser. Pause to aim or use Capture for a full-resolution photo. Upload the latest firmware for faster previews. Only the optional AI feature sends a reviewed crop to OpenAI.</p>
+              <p>Try the <a href="https://reisenmiao.github.io/pico-lab/?project=18&amp;sheet=practice" target="_blank" rel="noopener">Practice targets</a> on your phone. Keep the camera parallel to the screen. In <b>Live video</b>, rotate the phone view upright, then drag from one screen corner to the opposite corner. Mark the grey pointer, choose <b>Measure</b> and mark its new position. Now each tap on the video moves the pointer and clicks once. Use <b>Mark pointer again</b> if it drifts.</p>
+              <p><b>Pause</b> or <b>Capture</b> lets you mark targets without clicking. Only the optional AI feature sends a reviewed crop to OpenAI. If Live video shows 1024×768, choose <b>Upload</b> once for a faster 320×240 preview.</p>
             </details>
           </div>
         </div>
@@ -455,5 +456,5 @@
 </dialog>
 
 <script defer src="pico-console.js?v=sweep-sheet-1"></script>
-<script defer src="pico-detect.js?v=s3-code-2"></script>
+<script defer src="pico-detect.js?v=s3-tap-1"></script>
 </body></html>

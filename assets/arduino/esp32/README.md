@@ -11,12 +11,18 @@ Use the OV2640 to photograph your own iPhone screen. Choose a target in the phot
 3. Back up any existing work on the board. Choose **Upload** and confirm the board. The browser writes and verifies the bundled Chapter 18 firmware, including the bootloader, partition table and application. Use Arduino IDE for edited sketches. Leave USB connected. The controller reopens the port after reset.
 4. If asked to enter upload mode, hold BOOT (IO0), tap RST and release BOOT. After verification, press RST with BOOT released if needed and check with the refresh button in Controller.
 5. On the iPhone, enable **Settings → Accessibility → Touch → AssistiveTouch**, leave **Dwell Control** off and pair **Devices → Bluetooth Devices → Pico Lab Mouse**. See [Apple's pointer guide](https://support.apple.com/en-us/111775). Open the Practice targets on the phone.
-6. Try the arrows and choose **Fine** to make small corrections. Check the real iPhone pointer and confirm **Click once**. For photo targeting, choose **Capture**, rotate until upright, then drag across the screen to crop. Click the grey pointer, choose **Measure** and mark its new position. Select a target in the photo and check the pink ring before choosing **Move to target**.
+6. Start **Live video**, point the camera straight at the screen and use **Rotate** until it looks upright. Drag across the display to crop. Mark the grey iPhone pointer, choose **Measure**, then mark where the pointer moved. Nudge with an arrow if the pointer is hidden. Each tap on the cropped live video now moves the mouse and clicks once. **Click once** also works immediately at the current pointer.
 7. Use **Disconnect** to release USB. Next time, use **Connect ESP32** to resume. Browser control requires the computer and USB connection. Python is optional for manual control.
+
+## Click in the video
+
+The camera uses a relative Bluetooth mouse. The cyan ring estimates the pointer position. If the real pointer drifts, choose **Mark pointer again** and tap the actual pointer. Repeat **Measure** if needed. After moving the phone or camera, choose **Full frame** and repeat step 6. Use **Pause** or **Capture** to mark a target without clicking it. For a still image, mark the pointer, measure if needed, select a target and choose **Move to target**. **Click once** sends a separate click.
 
 ## Live video and the Code sheet
 
-**Live video** previews the camera over USB even before iPhone pairing. The updated firmware sends 320 x 240 frames. Earlier Chapter 18 firmware sends full-size photos more slowly. **Pause** freezes a frame for aiming. **Capture** pauses the stream and takes a 1024 x 768 photo. Video stays on the computer. Only a photo you review and approve can go to the optional AI helper.
+**Live video** previews the camera over USB even before iPhone pairing. The updated firmware sends 320 x 240 frames. Earlier Chapter 18 firmware sends full-size photos more slowly. The Live badge shows the actual frame size and rate. If it shows 1024 x 768, **Upload** once for 320 x 240 video. Open **USB & iPhone setup** while streaming for JPEG size, time per request and throughput. At 460800 baud, each 45 KiB frame takes at least a second on the serial link.
+
+**Pause** freezes a frame for aiming. **Capture** pauses the stream and takes a 1024 x 768 photo. Video stays on the computer. Only a photo you review and approve can go to the optional AI helper.
 
 In **Code**, use the pencil to edit and the check mark to verify. On GitHub Pages, verification checks the bundled firmware. Use Arduino IDE for changes. The local course server can build edited sketches with its installed toolchain. The run button asks before writing the board. The stop button releases USB. Open the console to see serial activity.
 

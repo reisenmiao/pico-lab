@@ -58,7 +58,7 @@
 #esp-empty strong {color:white;font-size:1.17em}
 #esp-hint {font-size:.92em;max-width:34ch;text-wrap:balance}
 #esp-image {position:absolute;width:auto;height:auto;max-height:100%;max-width:100%;touch-action:none;cursor:crosshair}
-#esp-image.streaming {cursor:default}
+#esp-image.direct {cursor:pointer}
 #esp-live-status {position:absolute;z-index:1;top:10px;left:10px;display:flex;align-items:center;gap:7px;background:#102e31e6;color:white;font:600 .85em/1.3 Consolas,monospace;padding:5px 9px;border-radius:5px;pointer-events:none}
 #esp-live-status::before {content:"";width:7px;height:7px;border-radius:50%;background:var(--lime)}
 .esp-tools button {flex:1;white-space:nowrap;min-width:0}
@@ -78,7 +78,8 @@
 #esp-panel #esp-click,#esp-panel #esp-move,#esp-panel #esp-find,#esp-accept {
   background:var(--ink);border-color:var(--ink);color:white
 }
-#esp-panel #esp-click {width:100%;padding:.88em .3em;margin-bottom:.6em}
+#esp-panel #esp-click {width:100%;padding:.88em .3em}
+#esp-panel #esp-stream-info {font-variant-numeric:tabular-nums;color:#07695d}
 #esp-panel button:enabled:hover,#esp-accept:hover {box-shadow:inset 0 0 0 2px #399887}
 #esp-panel button:enabled:active {transform:translateY(1px)}
 #esp-panel details[open] {grid-column:1/-1}

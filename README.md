@@ -96,11 +96,15 @@ Use Arduino IDE with ESP32 core 2.0.17 to upload your own edits.
 Start **Live video** to position the camera before pairing. Choose **Pause**
 to aim or **Capture** for a full-resolution still. Pair Pico Lab Mouse in
 iPhone AssistiveTouch and open the [Practice sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice).
-Check the pointer on the iPhone before confirming a click. For optional AI
-targeting, run [the vision helper](assets/arduino/esp32/README.md) on your
+Rotate the live video upright, then drag across the screen to crop it.
+Mark the iPhone pointer, choose **Measure** and mark its new position.
+Tap the video to move and click immediately. If the pointer drifts, use
+**Mark pointer again**. If the badge shows 1024 x 768, **Upload** the
+current firmware once for 320 x 240 previews. For optional AI targeting,
+run [the vision helper](assets/arduino/esp32/README.md) on your
 computer. The API key stays out of the web page.
 
-Run `node --test esp32/flash.test.mjs esp32/serial.test.mjs` to test the
+Run `node --test esp32/aim.test.mjs esp32/flash.test.mjs esp32/serial.test.mjs` to test the
 flasher and controller protocol with simulated USB devices.
 
 ## Checking the compiler

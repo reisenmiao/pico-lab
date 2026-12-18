@@ -3,6 +3,7 @@
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
 const hello = /^CAM18 1 (READY|WAIT)$/;
+export const BAUD_RATE = 460800;
 
 function reconnect(message) {
   return Object.assign(new Error(message), { reconnect: true });
@@ -43,7 +44,7 @@ export class CameraSerial {
 
   async open() {
     if (this.#opening || this.#closing) throw new Error('Choose a new serial connection.');
-    this.#opening = this.#port.open({ baudRate: 460800, bufferSize: 65536 });
+    this.#opening = this.#port.open({ baudRate: BAUD_RATE, bufferSize: 65536 });
     await this.#opening;
     try {
       if (this.#closing) throw reconnect('Connection closed.');

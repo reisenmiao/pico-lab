@@ -1,5 +1,5 @@
-import { CameraSerial } from './serial.js?v=s3-code-2';
-import { Aim } from './aim.js?v=s3-code-2';
+import { BAUD_RATE, CameraSerial } from './serial.js?v=s3-tap-1';
+import { Aim } from './aim.js?v=s3-tap-1';
 import { cameraCode } from './code-sheet.js?v=s3-code-2';
 
 const el = id => document.getElementById('esp-' + id);
@@ -11,9 +11,9 @@ const supported = Boolean(window.isSecureContext && navigator.serial?.requestPor
 const offline = () => !supported ? 'Open this chapter in desktop Chrome or Edge over HTTPS or localhost for USB access.'
   : 'Connect the right USB-C port marked TTL to your computer. Leave OTG empty.';
 const pair = 'Pair Pico Lab Mouse in iPhone AssistiveTouch. Keep Dwell Control off.';
-const ready = 'Mouse ready. Use the arrows or capture a photo to aim.';
+const ready = 'Mouse ready. Use the arrows or click in Live video after measuring.';
 let port, board, state, task, generation = 0, flashing = false;
-let live = false, frameRequest, frameTimer, statusPoll, streamId = 0;
+let live = false, freshFrame = false, frameRequest, frameTimer, statusPoll, streamId = 0;
 const codeSheet = cameraCode({
   supported,
   stop: () => disconnect('Controller stopped. USB released.'),
@@ -54,19 +54,24 @@ function update() {
   el('live').disabled = !state || (!live && busy);
   el('live').textContent = live ? 'Pause' : 'Live video';
   el('live').setAttribute('aria-pressed', String(live));
-  el('image').classList.toggle('streaming', live);
-  el('instruction').textContent = live ? 'Pause to mark a target or capture a full-resolution photo.' : !photo && aim.box
+  aim.liveClick = live && mouse && freshFrame && aim.pointer && aim.scale && !aim.measuring ? clickLive : null;
+  aim.busy = busy || (live && (!freshFrame || (!!aim.box && !mouse)));
+  if (aim.busy) aim.start = null;
+  el('image').classList.toggle('direct', !!aim.liveClick);
+  el('image').setAttribute('aria-label', aim.liveClick ? 'Click the live video to tap the iPhone.'
+    : 'Camera view. Drag to crop the screen or mark the pointer.');
+  el('instruction').textContent = live && !freshFrame ? 'Waiting for the camera…'
+    : live && aim.box && !mouse ? 'Pair the iPhone to measure the pointer and click in the video.' : !photo && aim.box
     ? 'Capture again to use the same crop. Keep the camera and phone still.' : aim.instruction;
   el('scale').textContent = aim.scale ? aim.scale.toFixed(2) + ' px / count' : '';
   for (const button of [...arrows, el('click'), el('step')]) button.disabled = busy || !mouse;
-  el('measure').disabled = busy || !mouse || !aim.pointer;
+  el('measure').disabled = aim.busy || !mouse || !aim.pointer || !!aim.measuring;
+  el('move').hidden = live;
   el('move').disabled = busy || !mouse || !aim.pointer || !aim.scale || !aim.target;
   el('mark').hidden = !aim.pointer && !aim.measuring;
   el('mark').disabled = busy;
   el('find').disabled = busy || live || !aim.box || !el('label').value.trim() || !el('pair').value;
   el('pair').disabled = el('label').disabled = busy;
-  aim.busy = busy || live;
-  if (busy) aim.start = null;
 }
 
 function ask(title, details, action, image = '') {
@@ -198,6 +203,10 @@ function refresh(quiet = false) {
   return run(async check => {
     const next = await board.status();
     check();
+    if (next !== state) {
+      aim.scale = null;
+      clearPoints();
+    }
     if (next !== state || !quiet) message(next === 'READY' ? ready : pair);
     state = next;
   }, quiet);
@@ -273,9 +282,11 @@ function clearPoints() {
 function stopLive() {
   if (!live) return;
   live = false;
+  aim.start = null;
   streamId++;
   clearTimeout(frameTimer);
   el('live-status').hidden = true;
+  el('stream-info').hidden = true;
   update();
 }
 
@@ -283,11 +294,14 @@ function startLive() {
   if (!state || task || live) return;
   const session = ++streamId;
   live = true;
-  clearPoints();
+  freshFrame = false;
+  aim.note = '';
+  aim.target = aim.start = null;
+  update();
   const badge = el('live-status');
   badge.hidden = false;
   badge.textContent = 'Starting…';
-  let since = performance.now(), count = 0;
+  let since = performance.now(), count = 0, bytes = 0, requestMs = 0;
   function schedule(delay) {
     if (session === streamId) frameTimer = setTimeout(next, delay);
   }
@@ -297,23 +311,42 @@ function startLive() {
     if (task || frameRequest || statusPoll) { schedule(60); return; }
     const source = board;
     try {
+      const requested = performance.now();
       frameRequest = source.preview();
       const jpeg = await frameRequest;
       if (session !== streamId) return;
+      const received = performance.now();
       const image = await createImageBitmap(jpeg);
-      if (session !== streamId || source !== board) { image.close(); return; }
+      if (session !== streamId || source !== board || task) { image.close(); return; }
       if (!((image.width === 320 && image.height === 240) || (image.width === 1024 && image.height === 768))) {
         image.close();
         throw new Error('Unexpected image size. Check the Chapter 18 firmware.');
       }
       const now = performance.now();
-      if (++count === 1 || now - since >= 1200) {
+      bytes += jpeg.size;
+      requestMs += received - requested;
+      count++;
+      if (!freshFrame || now - since >= 1200) {
         const fps = count * 1000 / Math.max(1, now - since);
-        badge.textContent = 'Live · ' + fps.toFixed(1) + ' fps';
-        if (now - since >= 1200) { count = 0; since = now; }
+        const size = image.width + '×' + image.height;
+        const info = el('stream-info');
+        badge.textContent = 'Live · ' + fps.toFixed(1) + ' fps · ' + size;
+        const mean = bytes / count;
+        // UART 8N1 uses ten bits per payload byte including start and stop.
+        info.textContent = size + ' · ' + (mean / 1024).toFixed(1) + ' KiB/frame · ' +
+          Math.round(requestMs / count) + ' ms per request · ' + (bytes / requestMs).toFixed(1) +
+          ' kB/s. At ' + BAUD_RATE + ' baud the image alone needs at least ' +
+          Math.ceil(mean * 10000 / BAUD_RATE) + ' ms.' +
+          (image.width === 1024 ? ' Upload the current firmware once for smaller 320×240 frames.' : '');
+        badge.title = info.textContent;
+        info.hidden = false;
+        if (now - since >= 1200) { count = bytes = requestMs = 0; since = now; }
       }
-      aim.setPhoto(image);
-      update();
+      aim.setPhoto(image, true);
+      if (!freshFrame) {
+        freshFrame = true;
+        update();
+      }
     } catch (error) {
       if (source !== board) return;
       if (error.reconnect) await disconnect(error.message);
@@ -347,7 +380,7 @@ async function capture(check) {
   }
   check();
   aim.setPhoto(image);
-  message(state === 'READY' ? 'Photo captured locally. Check the actual iPhone pointer before clicking.' : pair);
+  message(state === 'READY' ? 'Photo captured locally.' : pair);
 }
 el('capture').onclick = () => {
   stopLive();
@@ -365,12 +398,15 @@ async function move(check, dx, dy, measure = false) {
   await board.move(dx,dy);
   check();
   if (!measure) clearPoints();
-  if (live) message('Movement sent. Check the pointer on your iPhone.');
+  if (live) {
+    freshFrame = false;
+    message('Pointer moved.');
+  }
   else if (aim.full) {
     await new Promise(resolve => setTimeout(resolve, 300));
     check();
     await capture(check);
-  } else message('Movement sent. Check the pointer on your iPhone.');
+  } else message('Pointer moved.');
 }
 for (const arrow of arrows) arrow.onclick = () => run(check => {
   const step = Number(el('step').value);
@@ -378,14 +414,35 @@ for (const arrow of arrows) arrow.onclick = () => run(check => {
 });
 el('measure').onclick = () => run(check => move(check, aim.measurement(), 0, true));
 el('move').onclick = () => run(check => move(check, ...aim.movement()));
+function clickLive() {
+  const session = streamId;
+  const valid = () => session === streamId && live && state === 'READY' && !document.hidden && !el('pane').hidden;
+  run(async check => {
+    if (!valid()) return;
+    let clicked = false;
+    try {
+      const [dx, dy] = aim.movement();
+      if (dx || dy) await board.move(dx, dy);
+      check();
+      if (!valid()) return;
+      await board.click();
+      check();
+      // The board reports relative motion, not the actual iPhone position.
+      aim.pointer = {x:aim.pointer.x + dx * aim.scale, y:aim.pointer.y + dy * aim.scale};
+      clicked = true;
+      message('Click sent.');
+    } finally {
+      if (!clicked) aim.pointer = null;
+      aim.target = null;
+      aim.draw();
+    }
+  });
+}
 el('click').onclick = () => run(async check => {
-  if (!await ask('Click on the iPhone?', 'Check the actual iPhone pointer. This sends one left click at its current position.', 'Send click')) return;
-  check();
-  clearPoints();
   await board.click();
   check();
-  if (live) { message('Click sent. Check the live preview.'); return; }
-  message('Click sent. Check your iPhone. Capture again to see the result.');
+  if (live) { message('Click sent.'); return; }
+  message('Click sent. Capture again to see the result.');
   // The next screen might contain private content. Wait for Capture, but
   // keep orientation, crop and measured scale while the mount stays fixed.
   aim.clearPhoto();
