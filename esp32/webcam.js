@@ -1,6 +1,6 @@
-// UVC and the ESP32-S3 ROM programmer share the OTG socket. The webcam
-// needs browser camera permission, but no serial connection or microphone.
+// The UVC path needs camera permission, but no serial connection or microphone.
 const name = 'Pico Lab OV5640';
+const serialHint = 'With the latest Camera only firmware, choose Connect ESP32 → USB Serial Device, then Live video.';
 const missing = 'No Pico Lab OV5640 webcam found. Check OTG and the Camera only firmware.';
 const matches = device => device && (/\bPico Lab OV5640\b/i.test(device.label) ||
   /\(303a:0002\)/i.test(device.label)); // Some Windows drivers show a generic video name.
@@ -50,7 +50,7 @@ export async function playWebcam(signal, onFrame, onError) {
   }
   signal.addEventListener('abort', close, {once:true});
   function fail(text) {
-    if (!signal.aborted) onError(text);
+    if (!signal.aborted) onError(navigator.serial?.requestPort ? text + ' ' + serialHint : text);
   }
   function watch() {
     clearTimeout(timer);
@@ -94,7 +94,7 @@ export async function playWebcam(signal, onFrame, onError) {
       NotFoundError: missing,
       OverconstrainedError: missing,
       NotAllowedError: 'Allow camera access for this site and select ' + name + '.',
-      NotReadableError: 'USB webcam could not start. Close any other camera apps. If this keeps happening, update the Camera only firmware.'
+      NotReadableError: 'USB webcam could not start. Close other camera apps.'
     };
     fail(errors[error.name] || error.message || missing);
   }

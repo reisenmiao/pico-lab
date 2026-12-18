@@ -27,22 +27,26 @@
 
 // Pico Lab 18, Arduino-ESP32 2.0.17.
 // Source: https://github.com/hathach/tinyusb/blob/0.16.0/src/class/video/video_device.c
-// Compile this class alongside the sketch to replace the core's 64-byte
-// video buffer. Keep the hardware, USB core and all other classes unchanged.
-// Local changes: full-speed bulk MJPEG, close/reset notification, independent
-// probe storage, end-of-header flag and recovery on transfer errors.
+// Compile this class alongside the sketch to replace the core's video
+// driver. Keep the hardware, USB core and all other classes unchanged.
+// Local changes: UVC 1.1 fixed MJPEG profile, independent PROBE and COMMIT,
+// full-speed bulk, close/reset notification and recovery on transfer errors.
 #include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include "tusb_option.h"
 #undef CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE
-#define CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE 960
+#define CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE 64
 uint16_t webcam_packet_size(void) { return CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE; }
 extern void webcam_closed(void);
 extern void webcam_dropped(void);
+extern void webcam_pipe_reset(void);
 
 #if (CFG_TUD_ENABLED && CFG_TUD_VIDEO && CFG_TUD_VIDEO_STREAMING)
 
 #include "device/usbd.h"
 #include "device/usbd_pvt.h"
+#include "device/dcd.h"
 
 #include "class/video/video_device.h"
 
@@ -70,17 +74,12 @@ typedef struct {
   tusb_desc_video_streaming_inout_header_t stm;
 } tusb_desc_vs_itf_t;
 
-typedef union {
-  tusb_desc_video_control_header_t ctl;
-  tusb_desc_video_streaming_inout_header_t stm;
-} tusb_desc_video_itf_hdr_t;
-
-typedef struct TU_ATTR_PACKED {
-  uint8_t bLength;
-  uint8_t bDescriptorType;
-  uint8_t bDescriptorSubtype;
-  uint8_t bEntityId;
-} tusb_desc_cs_video_entity_itf_t;
+// TinyUSB 0.16 has a 48-byte UVC 1.5 structure. Only its 34-byte UVC 1.1
+// prefix is on the wire. Retain the full type for TinyUSB's commit callback.
+enum { UVC11_LEN = offsetof(video_probe_and_commit_control_t, bUsage) };
+TU_VERIFY_STATIC(UVC11_LEN == 34, "Unexpected UVC 1.1 wire layout");
+TU_VERIFY_STATIC(offsetof(video_probe_and_commit_control_t, dwMaxPayloadTransferSize) == 22,
+                 "Unexpected UVC payload offset");
 
 typedef union {
   struct TU_ATTR_PACKED {
@@ -127,8 +126,11 @@ typedef struct TU_ATTR_PACKED {
   uint8_t  error_code;/* error code */
   uint8_t  state;    /* 0:probing 1:committed */
   uint8_t  frame_id;
+  video_probe_and_commit_control_t profile;
+  video_probe_and_commit_control_t probe;
+  video_probe_and_commit_control_t committed;
+  video_probe_and_commit_control_t pending;
   /*------------- From this point, data is not cleared by bus reset -------------*/
-  CFG_TUSB_MEM_ALIGN uint8_t probe[sizeof(video_probe_and_commit_control_t)];
   CFG_TUSB_MEM_ALIGN uint8_t ep_buf[CFG_TUD_VIDEO_STREAMING_EP_BUFSIZE]; /* EP transfer buffer for streaming */
 } videod_streaming_interface_t;
 
@@ -156,6 +158,33 @@ CFG_TUD_MEM_SECTION tu_static videod_streaming_interface_t _videod_streaming_itf
 
 tu_static uint8_t const _cap_get     = 0x1u; /* support for GET */
 tu_static uint8_t const _cap_get_set = 0x3u; /* support for GET and SET */
+
+// Two read-only USB strings help diagnose a failed open without a second
+// cable. Only the USB task touches these buffers. Never log image data.
+char webcam_requests[120] = "UVC ";
+char webcam_status[96] = "Waiting for COMMIT";
+static unsigned commits, submissions, packets, frames;
+
+static void report_stream(void)
+{
+  snprintf(webcam_status, sizeof webcam_status, "Commits %u, submitted %u, packets %u, frames %u",
+           commits, submissions, packets, frames);
+}
+
+static void report_request(tusb_control_request_t const *req, int err)
+{
+  // Keep the most recent control requests (interface, selector, request,
+  // host length, result). Drop whole records when the window is full.
+  char entry[28];
+  snprintf(entry, sizeof entry, "%X.%X/%02X/%u=%d ", (unsigned)req->wIndex,
+           (unsigned)(req->wValue >> 8), (unsigned)req->bRequest, (unsigned)req->wLength, err);
+  while (strlen(webcam_requests) + strlen(entry) >= sizeof webcam_requests) {
+    char *space = strchr(webcam_requests, ' ');
+    if (!space) { webcam_requests[0] = 0; break; }
+    memmove(webcam_requests, space + 1, strlen(space + 1) + 1);
+  }
+  strcat(webcam_requests, entry);
+}
 
 /** Get interface number from the interface descriptor
  *
@@ -199,7 +228,7 @@ static tusb_desc_vc_itf_t const* _get_desc_vc(videod_interface_t const *self)
 
 static tusb_desc_vs_itf_t const* _get_desc_vs(videod_streaming_interface_t const *self)
 {
-  // The format descriptors live on alt 0 even when alt 1 is active.
+  // All formats are on the single bulk interface.
   if (!self->desc.beg) return NULL;
   uint8_t const *desc = _videod_itf[self->index_vc].beg;
   return (tusb_desc_vs_itf_t const*)(desc + self->desc.beg);
@@ -305,29 +334,6 @@ static inline void const* _end_of_control_descriptor(void const *desc)
   return ((uint8_t const*) desc) + vc->std.bLength + tu_le16toh(vc->ctl.wTotalLength);
 }
 
-/** Find the first entity descriptor with the entity ID
- *  specified by the argument belonging to the current video control descriptor.
- *
- * @param[in] desc      The video control interface descriptor.
- * @param[in] entityid  The target entity id.
- *
- * @return The pointer for interface descriptor.
- * @retval end   did not found interface descriptor */
-static void const* _find_desc_entity(void const *desc, uint_fast8_t entityid)
-{
-  void const *end = _end_of_control_descriptor(desc);
-  for (void const *cur = desc; cur < end; cur = _find_desc(cur, end, TUSB_DESC_CS_INTERFACE)) {
-    tusb_desc_cs_video_entity_itf_t const *itf = (tusb_desc_cs_video_entity_itf_t const *)cur;
-    if ((VIDEO_CS_ITF_VC_INPUT_TERMINAL  <= itf->bDescriptorSubtype
-         && itf->bDescriptorSubtype < VIDEO_CS_ITF_VC_MAX)
-        && itf->bEntityId == entityid) {
-      return itf;
-    }
-    cur = tu_desc_next(cur);
-  }
-  return end;
-}
-
 /** Return the end of the video streaming descriptor. */
 static inline void const* _end_of_streaming_descriptor(void const *desc)
 {
@@ -368,197 +374,6 @@ static inline void const *_find_desc_frame(void const *beg, void const *end, uin
     cur = tu_desc_next(cur);
   }
   return end;
-}
-
-/** Set uniquely determined values to variables that have not been set
- *
- * @param[in,out] param       Target */
-static bool _update_streaming_parameters(videod_streaming_interface_t const *stm,
-                                         video_probe_and_commit_control_t *param)
-{
-  tusb_desc_vs_itf_t const *vs = _get_desc_vs(stm);
-  uint_fast8_t fmtnum = param->bFormatIndex;
-  TU_ASSERT(vs && fmtnum <= vs->stm.bNumFormats);
-  if (!fmtnum) {
-    if (1 < vs->stm.bNumFormats) return true; /* Need to negotiate all variables. */
-    fmtnum = 1;
-    param->bFormatIndex = 1;
-  }
-
-  /* Set the parameters determined by the format  */
-  param->wKeyFrameRate    = 1;
-  param->wPFrameRate      = 0;
-  param->wCompWindowSize  = 1; /* GOP size? */
-  param->wDelay           = 0; /* milliseconds */
-  param->dwClockFrequency = 27000000; /* same as MPEG-2 system time clock  */
-  param->bmFramingInfo    = 0x3; /* enables FrameID and EndOfFrame */
-  param->bPreferedVersion = 1;
-  param->bMinVersion      = 1;
-  param->bMaxVersion      = 1;
-  param->bUsage           = 0;
-  param->bBitDepthLuma    = 8;
-
-  void const *end = _end_of_streaming_descriptor(vs);
-  tusb_desc_video_format_t const *fmt = _find_desc_format(tu_desc_next(vs), end, fmtnum);
-  TU_ASSERT(fmt != end);
-
-  switch (fmt->bDescriptorSubType) {
-    case VIDEO_CS_ITF_VS_FORMAT_UNCOMPRESSED:
-      param->wCompQuality = 1; /* 1 to 10000 */
-      break;
-  case VIDEO_CS_ITF_VS_FORMAT_MJPEG:
-      break;
-    default: return false;
-  }
-
-  uint_fast8_t frmnum = param->bFrameIndex;
-  TU_ASSERT(frmnum <= fmt->bNumFrameDescriptors);
-  if (!frmnum) {
-    if (1 < fmt->bNumFrameDescriptors) return true;
-    frmnum = 1;
-    param->bFrameIndex = 1;
-  }
-  tusb_desc_video_frame_t const *frm = _find_desc_frame(tu_desc_next(fmt), end, frmnum);
-  TU_ASSERT(frm != end);
-
-  // This webcam advertises a single fixed MJPEG profile. Normalize host
-  // hints to the advertised size and interval on both PROBE and COMMIT.
-  if (fmt->bDescriptorSubType == VIDEO_CS_ITF_VS_FORMAT_MJPEG) {
-    param->dwMaxVideoFrameSize = frm->mjpeg.dwMaxVideoFrameBufferSize;
-    param->dwFrameInterval = frm->mjpeg.dwDefaultFrameInterval;
-  }
-  /* Set the parameters determined by the frame  */
-  uint_fast32_t frame_size = param->dwMaxVideoFrameSize;
-  if (!frame_size) {
-    switch (fmt->bDescriptorSubType) {
-      case VIDEO_CS_ITF_VS_FORMAT_UNCOMPRESSED:
-        frame_size = (uint_fast32_t)frm->wWidth * frm->wHeight * fmt->uncompressed.bBitsPerPixel / 8;
-        break;
-      case VIDEO_CS_ITF_VS_FORMAT_MJPEG:
-        frame_size = frm->uncompressed.dwMaxVideoFrameBufferSize;
-        break;
-      default: break;
-    }
-    param->dwMaxVideoFrameSize = frame_size;
-  }
-
-  uint_fast32_t interval = param->dwFrameInterval;
-  if (!interval) {
-    if ((1 < frm->uncompressed.bFrameIntervalType) ||
-        ((0 == frm->uncompressed.bFrameIntervalType) &&
-         (frm->uncompressed.dwFrameInterval[1] != frm->uncompressed.dwFrameInterval[0]))) {
-      return true;
-    }
-    interval = frm->uncompressed.dwFrameInterval[0];
-    param->dwFrameInterval = interval;
-  }
-  // USB bulk schedules multiple packets per millisecond. Its negotiated
-  // payload limit is independent of the frame interval.
-  param->dwMaxPayloadTransferSize = sizeof(stm->ep_buf);
-  return true;
-}
-
-/** Set the minimum, maximum, default values or resolutions to variables which need to negotiate with the host
- *
- * @param[in]     request     GET_MAX, GET_MIN, GET_RES or GET_DEF
- * @param[in,out] param       Target
- */
-static bool _negotiate_streaming_parameters(videod_streaming_interface_t const *stm, uint_fast8_t request,
-                                            video_probe_and_commit_control_t *param)
-{
-  uint_fast8_t const fmtnum = param->bFormatIndex;
-  if (!fmtnum) {
-    switch (request) {
-      case VIDEO_REQUEST_GET_MAX:
-        if (_get_desc_vs(stm))
-          param->bFormatIndex = _get_desc_vs(stm)->stm.bNumFormats;
-        break;
-      case VIDEO_REQUEST_GET_MIN:
-      case VIDEO_REQUEST_GET_DEF:
-        param->bFormatIndex = 1;
-        break;
-      default: return false;
-    }
-    /* Set the parameters determined by the format  */
-    param->wKeyFrameRate    = 1;
-    param->wPFrameRate      = 0;
-    param->wCompQuality     = 1; /* 1 to 10000 */
-    param->wCompWindowSize  = 1; /* GOP size? */
-    param->wDelay           = 0; /* milliseconds */
-    param->dwClockFrequency = 27000000; /* same as MPEG-2 system time clock  */
-    param->bmFramingInfo    = 0x3; /* enables FrameID and EndOfFrame */
-    param->bPreferedVersion = 1;
-    param->bMinVersion      = 1;
-    param->bMaxVersion      = 1;
-    param->bUsage           = 0;
-    param->bBitDepthLuma    = 8;
-    return true;
-  }
-
-  uint_fast8_t frmnum = param->bFrameIndex;
-  if (!frmnum) {
-    tusb_desc_vs_itf_t const *vs = _get_desc_vs(stm);
-    TU_ASSERT(vs);
-    void const *end = _end_of_streaming_descriptor(vs);
-    tusb_desc_video_format_t const *fmt = _find_desc_format(tu_desc_next(vs), end, fmtnum);
-    switch (request) {
-      case VIDEO_REQUEST_GET_MAX:
-        frmnum = fmt->bNumFrameDescriptors;
-        break;
-      case VIDEO_REQUEST_GET_MIN:
-        frmnum = 1;
-        break;
-      case VIDEO_REQUEST_GET_DEF:
-        switch (fmt->bDescriptorSubType) {
-        case VIDEO_CS_ITF_VS_FORMAT_UNCOMPRESSED:
-          frmnum = fmt->uncompressed.bDefaultFrameIndex;
-          break;
-        case VIDEO_CS_ITF_VS_FORMAT_MJPEG:
-          frmnum = fmt->mjpeg.bDefaultFrameIndex;
-          break;
-        default: return false;
-        }
-        break;
-      default: return false;
-    }
-    param->bFrameIndex = (uint8_t)frmnum;
-    /* Set the parameters determined by the frame */
-    tusb_desc_video_frame_t const *frm = _find_desc_frame(tu_desc_next(fmt), end, frmnum);
-    uint_fast32_t frame_size;
-    switch (fmt->bDescriptorSubType) {
-      case VIDEO_CS_ITF_VS_FORMAT_UNCOMPRESSED:
-        frame_size = (uint_fast32_t)frm->wWidth * frm->wHeight * fmt->uncompressed.bBitsPerPixel / 8;
-        break;
-      case VIDEO_CS_ITF_VS_FORMAT_MJPEG:
-        frame_size = frm->uncompressed.dwMaxVideoFrameBufferSize;
-        break;
-      default: return false;
-    }
-    param->dwMaxVideoFrameSize = frame_size;
-    return true;
-  }
-
-  if (!param->dwFrameInterval) {
-    tusb_desc_vs_itf_t const *vs = _get_desc_vs(stm);
-    TU_ASSERT(vs);
-    void const *end = _end_of_streaming_descriptor(vs);
-    tusb_desc_video_format_t const *fmt = _find_desc_format(tu_desc_next(vs), end, fmtnum);
-    tusb_desc_video_frame_t const *frm = _find_desc_frame(tu_desc_next(fmt), end, frmnum);
-
-    TU_VERIFY(frm != end);
-    const uint8_t count = frm->uncompressed.bFrameIntervalType;
-    const uint32_t last = count ? count - 1 : 1;
-    switch (request) {
-      case VIDEO_REQUEST_GET_MAX: param->dwFrameInterval = frm->uncompressed.dwFrameInterval[last]; break;
-      case VIDEO_REQUEST_GET_MIN: param->dwFrameInterval = frm->uncompressed.dwFrameInterval[0]; break;
-      case VIDEO_REQUEST_GET_DEF: param->dwFrameInterval = frm->uncompressed.dwDefaultFrameInterval; break;
-      case VIDEO_REQUEST_GET_RES: param->dwFrameInterval = count ? 0 : frm->uncompressed.dwFrameInterval[2]; break;
-      default: return false;
-    }
-    param->dwMaxPayloadTransferSize = param->dwFrameInterval ? sizeof(stm->ep_buf) : 0;
-    return true;
-  }
-  return true;
 }
 
 /** Close current video control interface.
@@ -628,13 +443,30 @@ static bool _open_vc_itf(uint8_t rhport, videod_interface_t *self, uint_fast8_t 
 
 static bool _init_vs_configuration(videod_streaming_interface_t *stm)
 {
-  /* initialize streaming settings */
+  // Read the one supported format from the USB descriptor. The host frame
+  // allocation and maximum USB payload are independent of the PSRAM JPEG limit.
+  tusb_desc_vs_itf_t const *vs = _get_desc_vs(stm);
+  TU_VERIFY(vs && vs->std.bInterfaceProtocol == VIDEO_ITF_PROTOCOL_UNDEFINED);
+  void const *end = _end_of_streaming_descriptor(vs);
+  tusb_desc_video_format_t const *fmt = _find_desc_format(tu_desc_next(vs), end, 1);
+  TU_VERIFY(fmt != end && fmt->bDescriptorSubType == VIDEO_CS_ITF_VS_FORMAT_MJPEG);
+  tusb_desc_video_frame_t const *frame = _find_desc_frame(tu_desc_next(fmt), end, 1);
+  TU_VERIFY(frame != end && frame->bDescriptorSubType == VIDEO_CS_ITF_VS_FRAME_MJPEG);
+
+  video_probe_and_commit_control_t *profile = &stm->profile;
+  tu_memclr(profile, sizeof(*profile));
+  profile->bmHint = 1;   // Fixed frame interval.
+  profile->bFormatIndex = profile->bFrameIndex = 1;
+  profile->dwFrameInterval = frame->mjpeg.dwDefaultFrameInterval;
+  profile->dwMaxVideoFrameSize = frame->mjpeg.dwMaxVideoFrameBufferSize;
+  profile->dwMaxPayloadTransferSize = sizeof(stm->ep_buf);
+  profile->dwClockFrequency = 27000000;
+  profile->bmFramingInfo = 3;  // FID and EOF
+  profile->bPreferedVersion = profile->bMinVersion = profile->bMaxVersion = 1;
+  stm->probe = stm->committed = *profile;
   stm->state = VS_STATE_PROBING;
   stm->max_payload_transfer_size = 0;
-  video_probe_and_commit_control_t *param =
-    (video_probe_and_commit_control_t *)&stm->probe;
-  tu_memclr(param, sizeof(*param));
-  return _update_streaming_parameters(stm, param);
+  return true;
 }
 
 // This device has one bulk IN endpoint on alternate setting zero. Open it
@@ -796,12 +628,10 @@ static int handle_video_ctl_req(uint8_t rhport, uint8_t stage,
 
     case TUSB_REQ_TYPE_CLASS:
       entity_id = TU_U16_HIGH(request->wIndex);
-      if (!entity_id) {
-        return handle_video_ctl_cs_req(rhport, stage, request, ctl_idx);
-      } else {
-        TU_VERIFY(_find_desc_entity(_get_desc_vc(&_videod_itf[ctl_idx]), entity_id), VIDEO_ERROR_INVALID_REQUEST);
-        return VIDEO_ERROR_NONE;
-      }
+      // The camera terminal advertises no controls. Returning success here
+      // without a data/status stage left the host waiting on endpoint zero.
+      if (entity_id) return VIDEO_ERROR_INVALID_CONTROL;
+      return handle_video_ctl_cs_req(rhport, stage, request, ctl_idx);
 
     default:
       return VIDEO_ERROR_INVALID_REQUEST;
@@ -871,120 +701,76 @@ static int handle_video_stm_cs_req(uint8_t rhport, uint8_t stage,
       break;
 
     case VIDEO_VS_CTL_PROBE:
-      switch (request->bRequest) {
-        case VIDEO_REQUEST_SET_CUR:
-          if (stage == CONTROL_STAGE_SETUP) {
-            if (self->state == VS_STATE_COMMITTED) {
-              self->buffer = NULL;
-              webcam_closed();
-              TU_VERIFY(_init_vs_configuration(self), VIDEO_ERROR_UNKNOWN);
+    case VIDEO_VS_CTL_COMMIT: {
+      const bool commit = TU_U16_HIGH(request->wValue) == VIDEO_VS_CTL_COMMIT;
+      const uint16_t len = request->wLength;
+      TU_VERIFY(len && !tu_u16_low(request->wValue), VIDEO_ERROR_INVALID_REQUEST);
+
+      if (request->bRequest == VIDEO_REQUEST_SET_CUR) {
+        // Accept older 26-byte and padded 48-byte host writes. Never let a
+        // partial write or a new PROBE overwrite an active COMMIT.
+        TU_VERIFY(request->bmRequestType == 0x21 && (len == 26 || len == UVC11_LEN ||
+                  len == sizeof(self->pending)), VIDEO_ERROR_INVALID_REQUEST);
+        if (stage == CONTROL_STAGE_SETUP) {
+          tu_memclr(&self->pending, sizeof(self->pending));
+          TU_VERIFY(tud_control_xfer(rhport, request, &self->pending, len), VIDEO_ERROR_UNKNOWN);
+        } else if (stage == CONTROL_STAGE_DATA) {
+          TU_VERIFY(self->pending.bFormatIndex <= 1 && self->pending.bFrameIndex <= 1,
+                    VIDEO_ERROR_OUT_OF_RANGE);
+          video_probe_and_commit_control_t current = self->profile;
+          current.bmHint = self->pending.bmHint & 1;
+          if (!commit) {
+            self->probe = current;
+          } else {
+            if (tud_video_commit_cb) {
+              int err = tud_video_commit_cb(self->index_vc, self->index_vs, &current);
+              if (err != VIDEO_ERROR_NONE) return err;
             }
-            TU_VERIFY(sizeof(video_probe_and_commit_control_t) >= request->wLength, VIDEO_ERROR_UNKNOWN);
-            TU_VERIFY(tud_control_xfer(rhport, request, self->probe, sizeof(video_probe_and_commit_control_t)),
-                      VIDEO_ERROR_UNKNOWN);
-          } else if (stage == CONTROL_STAGE_DATA) {
-            TU_VERIFY(_update_streaming_parameters(self, (video_probe_and_commit_control_t*)self->probe),
-                      VIDEO_ERROR_INVALID_VALUE_WITHIN_RANGE);
+            self->committed = current;
+            self->max_payload_transfer_size = current.dwMaxPayloadTransferSize;
+            // Keep the bulk transfer buffer untouched until the next claim.
+            self->buffer = NULL;
+            self->bufsize = self->offset = 0;
+            self->state = VS_STATE_COMMITTED;
+            ++commits;
+            report_stream();
           }
-          return VIDEO_ERROR_NONE;
+        }
+        return VIDEO_ERROR_NONE;
+      }
 
+      TU_VERIFY(request->bmRequestType == 0xa1, VIDEO_ERROR_INVALID_REQUEST);
+      if (stage != CONTROL_STAGE_SETUP) return VIDEO_ERROR_NONE;
+      // Some hosts request the complete 48-byte structure even for a
+      // UVC 1.1 device. Return its zero-filled extension only when requested.
+      uint16_t n = len == sizeof(self->pending) ? sizeof(self->pending) : UVC11_LEN;
+      void *reply = &self->pending;
+      switch (request->bRequest) {
+        case VIDEO_REQUEST_GET_LEN:
+          ((uint8_t*)reply)[0] = UVC11_LEN;
+          ((uint8_t*)reply)[1] = 0;
+          n = 2;
+          break;
+        case VIDEO_REQUEST_GET_INFO:
+          ((uint8_t*)reply)[0] = _cap_get_set;
+          n = 1;
+          break;
         case VIDEO_REQUEST_GET_CUR:
-          if (stage == CONTROL_STAGE_SETUP)
-          {
-            TU_VERIFY(request->wLength, VIDEO_ERROR_UNKNOWN);
-            TU_VERIFY(tud_control_xfer(rhport, request, self->probe, sizeof(video_probe_and_commit_control_t)), VIDEO_ERROR_UNKNOWN);
-          }
-          return VIDEO_ERROR_NONE;
-
+          self->pending = commit ? self->committed : self->probe;
+          break;
         case VIDEO_REQUEST_GET_MIN:
         case VIDEO_REQUEST_GET_MAX:
-        case VIDEO_REQUEST_GET_RES:
         case VIDEO_REQUEST_GET_DEF:
-          if (stage == CONTROL_STAGE_SETUP)
-          {
-            TU_VERIFY(request->wLength, VIDEO_ERROR_UNKNOWN);
-            video_probe_and_commit_control_t tmp;
-            tmp = *(video_probe_and_commit_control_t*)&self->probe;
-            TU_VERIFY(_negotiate_streaming_parameters(self, request->bRequest, &tmp), VIDEO_ERROR_INVALID_VALUE_WITHIN_RANGE);
-            TU_VERIFY(tud_control_xfer(rhport, request, &tmp, sizeof(tmp)), VIDEO_ERROR_UNKNOWN);
-          }
-          return VIDEO_ERROR_NONE;
-
-        case VIDEO_REQUEST_GET_LEN:
-          if (stage == CONTROL_STAGE_SETUP)
-          {
-            TU_VERIFY(2 == request->wLength, VIDEO_ERROR_UNKNOWN);
-            uint16_t len = sizeof(video_probe_and_commit_control_t);
-            TU_VERIFY(tud_control_xfer(rhport, request, (uint8_t*)&len, sizeof(len)), VIDEO_ERROR_UNKNOWN);
-          }
-          return VIDEO_ERROR_NONE;
-
-        case VIDEO_REQUEST_GET_INFO:
-          if (stage == CONTROL_STAGE_SETUP)
-          {
-            TU_VERIFY(1 == request->wLength, VIDEO_ERROR_UNKNOWN);
-            TU_VERIFY(tud_control_xfer(rhport, request, (uint8_t*)(uintptr_t)&_cap_get_set, sizeof(_cap_get_set)), VIDEO_ERROR_UNKNOWN);
-          }
-          return VIDEO_ERROR_NONE;
-
-        default: break;
+          self->pending = self->profile;
+          break;
+        case VIDEO_REQUEST_GET_RES:
+          tu_memclr(reply, sizeof(self->pending)); // No adjustable compression parameters.
+          break;
+        default: return VIDEO_ERROR_INVALID_REQUEST;
       }
-      break;
-
-    case VIDEO_VS_CTL_COMMIT:
-      switch (request->bRequest) {
-        case VIDEO_REQUEST_SET_CUR:
-          if (stage == CONTROL_STAGE_SETUP) {
-            TU_VERIFY(sizeof(video_probe_and_commit_control_t) >= request->wLength, VIDEO_ERROR_UNKNOWN);
-            TU_VERIFY(tud_control_xfer(rhport, request, self->probe, sizeof(video_probe_and_commit_control_t)), VIDEO_ERROR_UNKNOWN);
-          } else if (stage == CONTROL_STAGE_DATA) {
-            video_probe_and_commit_control_t *param = (video_probe_and_commit_control_t*)self->probe;
-            TU_VERIFY(_update_streaming_parameters(self, param), VIDEO_ERROR_INVALID_VALUE_WITHIN_RANGE);
-            /* Set the negotiated value */
-            self->max_payload_transfer_size = param->dwMaxPayloadTransferSize;
-            int ret = VIDEO_ERROR_NONE;
-            if (tud_video_commit_cb) {
-              ret = tud_video_commit_cb(self->index_vc, self->index_vs, param);
-            }
-            if (VIDEO_ERROR_NONE == ret) {
-              self->state   = VS_STATE_COMMITTED;
-              self->buffer  = NULL;
-              self->bufsize = 0;
-              self->offset  = 0;
-              // An earlier transfer can still own ep_buf until the host
-              // resumes polling. Initialize it only after claiming the EP.
-            }
-          }
-          return VIDEO_ERROR_NONE;
-
-        case VIDEO_REQUEST_GET_CUR:
-          if (stage == CONTROL_STAGE_SETUP)
-          {
-            TU_VERIFY(request->wLength, VIDEO_ERROR_UNKNOWN);
-            TU_VERIFY(tud_control_xfer(rhport, request, self->probe, sizeof(video_probe_and_commit_control_t)), VIDEO_ERROR_UNKNOWN);
-          }
-          return VIDEO_ERROR_NONE;
-
-        case VIDEO_REQUEST_GET_LEN:
-          if (stage == CONTROL_STAGE_SETUP)
-          {
-            TU_VERIFY(2 == request->wLength, VIDEO_ERROR_UNKNOWN);
-            uint16_t len = sizeof(video_probe_and_commit_control_t);
-            TU_VERIFY(tud_control_xfer(rhport, request, (uint8_t*)&len, sizeof(len)), VIDEO_ERROR_UNKNOWN);
-          }
-          return VIDEO_ERROR_NONE;
-
-        case VIDEO_REQUEST_GET_INFO:
-          if (stage == CONTROL_STAGE_SETUP)
-          {
-            TU_VERIFY(1 == request->wLength, VIDEO_ERROR_UNKNOWN);
-            TU_VERIFY(tud_control_xfer(rhport, request, (uint8_t*)(uintptr_t) &_cap_get_set, sizeof(_cap_get_set)), VIDEO_ERROR_UNKNOWN);
-          }
-          return VIDEO_ERROR_NONE;
-
-        default: break;
-      }
-      break;
+      TU_VERIFY(tud_control_xfer(rhport, request, reply, len < n ? len : n), VIDEO_ERROR_UNKNOWN);
+      return VIDEO_ERROR_NONE;
+    }
 
     case VIDEO_VS_CTL_STILL_PROBE:
     case VIDEO_VS_CTL_STILL_COMMIT:
@@ -1062,6 +848,8 @@ bool tud_video_n_frame_xfer(uint_fast8_t ctl_idx, uint_fast8_t stm_idx, void *bu
   if (!ep_addr) return false;
 
   TU_VERIFY( usbd_edpt_claim(0, ep_addr) );
+  ++submissions;
+  report_stream();
   stm->frame_id ^= 1;
   stm->ep_buf[0] = 2;
   stm->ep_buf[1] = 0x80 | stm->frame_id;  // End of header, new FID, no EOF yet.
@@ -1112,7 +900,7 @@ uint16_t videod_open(uint8_t rhport, tusb_desc_interface_t const * itf_desc, uin
 {
   TU_VERIFY((TUSB_CLASS_VIDEO       == itf_desc->bInterfaceClass) &&
             (VIDEO_SUBCLASS_CONTROL == itf_desc->bInterfaceSubClass) &&
-            (VIDEO_ITF_PROTOCOL_15  == itf_desc->bInterfaceProtocol), 0);
+            (VIDEO_ITF_PROTOCOL_UNDEFINED == itf_desc->bInterfaceProtocol), 0);
 
   /* Find available interface */
   videod_interface_t *self = NULL;
@@ -1156,6 +944,7 @@ uint16_t videod_open(uint8_t rhport, tusb_desc_interface_t const * itf_desc, uin
     TU_VERIFY(_open_vs_itf(rhport, stm, 0), 0);
   }
   self->len = (uint16_t) ((uintptr_t)cur - (uintptr_t)itf_desc);
+  snprintf(webcam_status, sizeof webcam_status, "UVC open, waiting for COMMIT");
   return (uint16_t) ((uintptr_t)cur - (uintptr_t)itf_desc);
 }
 
@@ -1165,6 +954,29 @@ uint16_t videod_open(uint8_t rhport, tusb_desc_interface_t const * itf_desc, uin
 bool videod_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const * request)
 {
   int err;
+  if (stage == CONTROL_STAGE_SETUP) report_request(request, 0);
+  // Windows resets the bulk pipe on reopen, even if it wasn't halted.
+  // TinyUSB 0.16 skips the DATA0 reset on a non-halted pipe. Restore the
+  // toggle directly. Forcing a stall here can block the USB task waiting
+  // for a host that has already stopped reading. Leave endpoint ownership
+  // with TinyUSB until the outstanding packet completes.
+  // TinyUSB supplies the control status response for endpoint requests.
+  if (request->bmRequestType == 0x02 && request->bRequest == TUSB_REQ_CLEAR_FEATURE &&
+      request->wValue == TUSB_REQ_FEATURE_EDPT_HALT && !request->wLength) {
+    videod_streaming_interface_t *stm = _get_instance_streaming(0, 0);
+    TU_VERIFY(stm && stm->desc.ep[0]);
+    uint8_t ep = _desc_ep_addr(_videod_itf[0].beg + stm->desc.ep[0]);
+    TU_VERIFY(request->wIndex == ep);
+    if (stage == CONTROL_STAGE_SETUP) {
+      dcd_edpt_clear_stall(rhport, ep);
+      bool pending = stm->buffer != NULL;
+      stm->buffer = NULL;
+      stm->offset = stm->bufsize = 0;
+      if (pending) webcam_pipe_reset();
+      else webcam_dropped();
+    }
+    return true;
+  }
   TU_VERIFY(request->bmRequestType_bit.recipient == TUSB_REQ_RCPT_INTERFACE);
   uint_fast8_t itfnum = tu_u16_low(request->wIndex);
   /* Identify which control interface to use */
@@ -1177,6 +989,7 @@ bool videod_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_
 
   if (itf < CFG_TUD_VIDEO) {
     err = handle_video_ctl_req(rhport, stage, request, itf);
+    if (err) report_request(request, err);
     _videod_itf[itf].error_code = (uint8_t)err;
     if (err) return false;
     return true;
@@ -1192,6 +1005,7 @@ bool videod_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_
 
   if (itf < CFG_TUD_VIDEO_STREAMING) {
     err = handle_video_stm_req(rhport, stage, request, itf);
+    if (err) report_request(request, err);
     _videod_streaming_itf[itf].error_code = (uint8_t)err;
     if (err) return false;
     return true;
@@ -1219,6 +1033,9 @@ bool videod_xfer_cb(uint8_t rhport, uint8_t ep_addr, xfer_result_t result, uint3
   TU_ASSERT(itf < CFG_TUD_VIDEO_STREAMING);
   if (!stm->buffer) return true;
   bool complete = result == XFER_RESULT_SUCCESS && stm->offset >= stm->bufsize;
+  if (result == XFER_RESULT_SUCCESS) ++packets;
+  if (complete) ++frames;
+  if (packets == 1 || complete || result != XFER_RESULT_SUCCESS) report_stream();
   if (result == XFER_RESULT_SUCCESS && stm->offset < stm->bufsize) {
     /* Claim the endpoint */
     if (usbd_edpt_claim(rhport, ep_addr)) {

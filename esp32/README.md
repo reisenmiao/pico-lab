@@ -7,7 +7,7 @@ uploading. The bootloader cannot identify the camera wiring. Connect the
 lens facing you and both ports at the bottom. Leave the right TTL port empty.
 The S3 uses [USB Serial/JTAG](https://docs.espressif.com/projects/esp-idf/en/v4.4.7/esp32s3/api-guides/usb-serial-jtag-console.html)
 for flashing and the iPhone controller. Camera only uses the same socket
-as a UVC webcam after reboot. The same cable powers
+for a UVC webcam and a direct USB serial video connection. The same cable powers
 the board. If the camera or board overheats, stop using it. Have it inspected
 or replaced before reconnecting it, even for an upload.
 
@@ -15,7 +15,8 @@ or replaced before reconnecting it, even for an upload.
 
 * [Camera only](https://reisenmiao.github.io/pico-lab/?project=18&program=camera&sheet=controller,code)
   appears as **Pico Lab OV5640** in browser and desktop webcam apps. It uses
-  MJPEG over USB Video Class (UVC) with no BLE, Wi-Fi, phone controls or AI.
+  MJPEG over USB Video Class (UVC) or sends JPEGs over USB serial.
+  Both modes run without BLE, Wi-Fi, phone controls or AI.
   **Save JPEG** saves a local 640 × 480 image with the selected rotation.
 * [iPhone controls](https://reisenmiao.github.io/pico-lab/?project=18&program=iphone&sheet=controller,code)
   uses the camera and sends mouse and keyboard reports to the iPhone over BLE.
@@ -26,6 +27,26 @@ stays paused on connection, on reload and when switching programs.
 
 ## Camera only
 
+Choose **Live video** to use the webcam. If Windows cannot start the
+webcam, close it in other apps and choose **Connect ESP32** in Chrome or
+Edge. Select the board's **USB Serial Device** and choose **Live video**.
+The same OTG cable carries both options. Use one at a time. **Disconnect**
+returns to the webcam. To upload, hold BOOT, tap RST and release BOOT,
+then select the Espressif USB JTAG/serial programmer.
+
+The direct connection uses CDC interfaces 0 and 1. HELLO identifies the
+program. FRAME and SHOT each request one 640 × 480 JPEG. With no further
+requests, the camera enters standby after 750 ms. Opening the serial port
+alone does not start capture. The webcam uses interfaces 2 and 3.
+
+For a USB-only update from Camera only firmware 0x0123 or later, close
+video and release the browser's port. Open the board's USB serial port at
+115200 with DTR asserted. Send `HELLO` and check for `CAM18 1 CAMERA`.
+Send `CAM18 BOOT` followed by a newline. After `OK BOOT`, release the port
+and check that the USB JTAG/serial programmer appears. This command only changes boot
+mode. Use **Connect ESP32** and **Upload** to write the selected firmware.
+If USB has stopped responding, use the physical BOOT and RST buttons.
+
 The [OV5640 example](https://github.com/LK-Hour/Webcam-ESP32) supplies the
 [pin map and VGA profile](https://github.com/LK-Hour/Webcam-ESP32/blob/main/sdkconfig.defaults).
 The stream targets 15 fps. Actual rates depend on the scene, USB host and
@@ -35,15 +56,21 @@ and capture can overlap. Invalid or oversized frames are skipped.
 
 The accompanying [uvc_video.c](../assets/arduino/esp32/uvc_video.c) adapts
 [TinyUSB 0.16.0](https://github.com/hathach/tinyusb/blob/0.16.0/src/class/video/video_device.c)
-under its MIT license. It uses one full-speed bulk IN endpoint. Each UVC
-payload fits in 960 bytes and travels in USB packets of at most 64 bytes.
+under its MIT license. Camera only advertises a single UVC 1.1 mode,
+640 × 480 MJPEG at 15 fps. PROBE and COMMIT use separate 34-byte controls
+so querying the format keeps the active stream intact. The driver also
+handles 26-byte and padded 48-byte requests. Unsupported camera controls
+stall on the control endpoint. Each video payload fits into a single
+64-byte full-speed bulk IN packet. When Windows resets the bulk pipe on
+reopen, the driver cancels the unfinished transfer and resets the data
+toggle so the next JPEG starts cleanly.
 The host commits a format to start the stream. If it stops requesting data,
 the firmware puts the OV5640 in standby, releases the camera driver and
 stops XCLK after two seconds without a completed frame. A blocked camera
 call can delay this. USB suspend also requests standby.
 Standby still supplies power and cannot protect against hardware faults.
 
-**Live video** and **Capture** request browser camera permission. The
+In webcam mode **Live video** and **Capture** request browser camera permission. The
 controller uses the named camera when device names are visible. If the
 browser opens another camera before names become available, the controller
 immediately releases it without displaying or saving its images. Capture
@@ -55,7 +82,8 @@ on Pause, hiding the sheet, switching programs, or leaving the page.
 
 ## Reconnect on refresh for serial programs
 
-After **Connect ESP32** identifies the Chapter 18 firmware, refreshing the
+The direct camera port is selected manually. For iPhone controls and
+older serial firmware, after **Connect ESP32** identifies the board, refreshing the
 same tab reopens USB automatically. The browser must still have permission
 for exactly one attached port matching the previous USB vendor and product.
 The controller checks for a camera reply before enabling controls. Live
@@ -109,8 +137,9 @@ tap RST, then release BOOT while the uploader waits. Press RST with BOOT
 released if the camera does not start after verification.
 
 Select Espressif USB JTAG/serial (`303a:1001`) for native upload.
-For Camera only the serial port disappears after verification. Start the
-webcam from the Controller. To upload again, close camera apps, hold BOOT,
+After verification the programmer disappears. Camera only presents a
+webcam and a separate USB serial video port (`303a:0002`). To upload
+again, close camera apps, disconnect the serial port, hold BOOT,
 tap RST, release BOOT and choose **Connect ESP32**.
 For iPhone controls, reconnect with **Connect ESP32** if needed.
 As a recovery option you can upload through the right TTL bridge, then move
@@ -230,8 +259,8 @@ and build paths can change the binary digest between builds.
 The bundled `camera-mouse.bin` contains 965,616 bytes with SHA-256
 `6f50e63653010a4987d6c6ddb8728480aa5ab55228bf674af302ea63eb8136c2`.
 
-The bundled `camera-only.bin` contains 345,072 bytes with SHA-256
-`8244040e7ff86b2782ed6b70e2deb508e2ca5a55427a35abda94b5b533f2cd5c`.
+The bundled `camera-only.bin` contains 347,424 bytes with SHA-256
+`be3dd9232e95c42025a43e6d439d2a2d2ddbbcfa58f9e5c916c11ee85d8027f1`.
 
 Copy the following files into `firmware/s3/`.
 

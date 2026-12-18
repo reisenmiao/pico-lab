@@ -94,11 +94,14 @@ test('a late permission grant after Pause releases the stream without displaying
   assert.deepEqual(f.errors, []);
 });
 
-test('a webcam startup failure leaves the camera idle and suggests a firmware check', async t => {
+test('a webcam startup failure offers manual USB serial video without opening a chooser', async t => {
   const f = fixture(t);
+  let chooser = 0;
+  navigator.serial = {requestPort: () => { chooser++; }};
   f.media.getUserMedia = async () => { throw new DOMException('Start failed', 'NotReadableError'); };
   await f.start();
-  assert.match(f.errors[0], /could not start.*Camera only firmware/);
+  assert.match(f.errors[0], /could not start.*Camera only firmware.*Connect ESP32.*USB Serial Device.*Live video/);
+  assert.equal(chooser, 0);
   assert.equal(f.video.srcObject, null);
   assert.deepEqual(f.frames, []);
 });

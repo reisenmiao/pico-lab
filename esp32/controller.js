@@ -1,8 +1,8 @@
-import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-uvc-1';
+import { BAUD_RATE, CameraSerial, isCameraPort, isNativePort } from './serial.js?v=s3-uvc-8';
 import { saveForReload, takeReloadSession, previouslySelectedPort } from './reconnect.js?v=s3-reload-1';
 import { Aim } from './aim.js?v=s3-uvc-1';
-import { playWebcam } from './webcam.js?v=s3-uvc-2';
-import { cameraCode } from './code-sheet.js?v=s3-uvc-2';
+import { playWebcam } from './webcam.js?v=s3-uvc-8';
+import { cameraCode } from './code-sheet.js?v=s3-uvc-8';
 import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
 import { focusAid } from './focus.js?v=s3-otg-1';
 
@@ -11,7 +11,10 @@ const connect = el('connect'), upload = el('upload'), dialog = el('dialog');
 const arrows = Array.from(el('pad').querySelectorAll('button'));
 const aim = new Aim(el('image'), update);
 const supported = Boolean(window.isSecureContext && navigator.serial?.requestPort);
-const webcamHint = 'Use Live video or Capture with Pico Lab OV5640. Connect ESP32 is for uploads.';
+const webcamHint = supported
+  ? 'For direct video, choose Connect ESP32 → USB Serial Device, then Live video. For the webcam, choose Live video now.'
+  : 'Choose Live video or Capture for the webcam.';
+const cameraUploadHint = 'To upload, disconnect, hold BOOT, tap RST and release BOOT. Choose Connect ESP32 → Espressif USB JTAG/serial.';
 const offline = () => cameraOnly() ? webcamHint : !supported ? 'Open this chapter in desktop Chrome or Edge over HTTPS or localhost for USB access.'
   : 'Connect one USB-C data cable to the left OTG port below RST. Leave the right TTL port empty.';
 const reconnectOTG = 'Upload verified. Keep the cable in OTG. Release BOOT, press RST and choose Connect ESP32 again.';
@@ -25,9 +28,9 @@ let live = false, freshFrame = false, frameRequest, frameTimer, statusPoll, typi
 const previewRestMs = 1000;
 let nextPreviewAt = 0;
 const cameraOnly = () => el('program').dataset.program === 'camera';
-// The UVC sketch exposes no serial port. A manually connected older
-// Camera only sketch still speaks the FRAME/SHOT protocol.
+// UVC is the default. Only Connect ESP32 opts in to serial video.
 const webcamMode = () => cameraOnly() && !port;
+const serialCamera = () => isCameraPort(port?.getInfo());
 let webcam;
 const matchesProgram = () => !!state && (state === 'CAMERA') === cameraOnly();
 const keyboard = keyboardPanel(el, run, () => !cameraOnly() && matchesProgram() && board, () => typingFrame?.());
@@ -51,6 +54,9 @@ function message(text, error = false) {
 }
 
 function connectedHint() {
+  if (serialCamera()) return cameraOnly()
+    ? 'Direct USB video ready. Choose Live video or Capture. Disconnect to return to the webcam.'
+    : 'Select Camera only for serial video. ' + cameraUploadHint;
   if (!matchesProgram()) return cameraOnly()
     ? 'The board is running iPhone controls. Upload Camera only to change programs.'
     : 'The board is running Camera only. Select Camera only or upload iPhone controls.';
@@ -62,18 +68,22 @@ function update() {
   const only = cameraOnly();
   const mouse = !only && state === 'READY';
   const photo = Boolean(aim.full);
-  const native = isNativePort(port?.getInfo());
+  const info = port?.getInfo();
+  const native = isNativePort(info), camera = isCameraPort(info);
   el('iphone-mode').disabled = el('camera-only').disabled = busy;
   el('ble').hidden = el('phone-options').hidden = el('reset').hidden = only;
   el('camera-footer').hidden = !only;
   el('panel').classList.toggle('camera-only', only);
   const uvc = webcamMode();
   el('heading').textContent = only ? (state === 'CAMERA' ? 'USB camera' : 'USB webcam') : 'ESP32-S3 Controller';
-  el('camera-format').textContent = state === 'CAMERA'
+  el('camera-format').textContent = camera
+    ? 'USB serial · 640 × 480 · target 15 fps. Capture pauses video and takes a 640 × 480 photo.'
+    : state === 'CAMERA'
     ? 'Serial preview · 320 × 240 at up to 1 fps. Capture takes a 1024 × 768 photo.'
     : 'UVC · 640 × 480 · target 15 fps. Capture freezes one frame and stops video.';
   el('check').title = only ? 'Check camera connection' : 'Check USB and iPhone pairing';
-  upload.title = 'Replace the board program with the bundled ' + (only ? 'Camera only' : 'iPhone controls') + ' firmware';
+  upload.title = camera ? cameraUploadHint
+    : 'Replace the board program with the bundled ' + (only ? 'Camera only' : 'iPhone controls') + ' firmware';
   el('save').disabled = !only || !photo || busy;
   if (only) {
     const dimensions = photo ? [aim.full.width, aim.full.height] : [];
@@ -81,10 +91,11 @@ function update() {
     const model = uvc ? 'OV5640' : board?.sensorModel;
     el('size').textContent = photo ? dimensions.join(' × ') + (model ? ' · ' + model : '') : 'No image yet';
   }
-  codeSheet.update(!!port || !!webcam, busy, native, !!webcam);
+  codeSheet.update(!!port || !!webcam, busy, native || camera, !!webcam);
   keyboard.update(busy);
   focus.update(busy);
   el('usb').textContent = uvc ? (webcam && freshFrame ? 'UVC live' : 'UVC idle')
+    : camera ? (state ? 'Serial ready' : 'Serial selected')
     : state ? (native ? 'OTG ready' : 'USB ready') : port ? (native ? 'OTG selected' : 'USB selected') : 'USB offline';
   el('ble').textContent = mouse ? 'iPhone paired' : keyboard.ready ? 'Keyboard paired' : state ? 'Pair iPhone' : 'iPhone offline';
   el('usb').classList.toggle('online', !!state || (!!webcam && freshFrame));
@@ -92,8 +103,9 @@ function update() {
   connect.textContent = port ? 'Disconnect' : 'Connect ESP32';
   connect.disabled = (busy && !recovering) || !supported;
   connect.title = !supported ? offline() : port ? 'Release the USB port'
+    : only ? 'Choose USB Serial Device for video or Espressif USB JTAG/serial to upload'
     : 'Select Espressif USB JTAG/serial on the left OTG port below RST';
-  upload.disabled = busy || !port;
+  upload.disabled = busy || !port || camera;
   el('check').hidden = uvc;
   el('check').disabled = busy || !board;
   el('capture').disabled = busy || (!uvc && !matchesProgram()) || (webcam && !freshFrame);
@@ -201,10 +213,12 @@ async function handshake(check, mode = 'manual') {
   let result;
   try {
     result = await current.open();
+    if (serialCamera() && result !== 'CAMERA') throw new Error('Unexpected camera reply.');
   } catch (error) {
     await current.close();
     check();
     board = null;
+    if (serialCamera()) throw new Error('Cannot open the serial camera. Close other camera and serial apps, then choose Connect ESP32 → USB Serial Device.');
     // A bootloader or a different sketch can send bytes at the wrong baud
     // and break the camera probe. Keep that closed port available to flash.
     if (mode !== 'manual') throw error;
@@ -225,7 +239,7 @@ async function handshake(check, mode = 'manual') {
     }
     message('USB selected. Choose Upload to install the Chapter 18 firmware, or press RST and check with ↻.');
   } else {
-    const tip = isNativePort(port.getInfo()) ? '' : 'TTL preview. Upload the update and move this cable to OTG for faster video. ';
+    const tip = isNativePort(port.getInfo()) || serialCamera() ? '' : 'TTL preview. Upload the update and move this cable to OTG for faster video. ';
     await keyboard.poll(check);
     message(tip + connectedHint());
   }
@@ -295,6 +309,7 @@ window.addEventListener('DOMContentLoaded', () => {
     message('Reconnecting to ESP32…');
     const selected = await previouslySelectedPort(navigator.serial, session.model);
     check();
+    if (isCameraPort(selected.getInfo())) { message(offline()); return; }
     port = selected;
     update();
     // The previous document may still be releasing the USB handle.
@@ -311,20 +326,26 @@ function choosePort(forUpload = false) {
   if (!forUpload) openSheet();
   lastRecovery = -Infinity;
   return run(async check => {
-    message('Select Espressif USB JTAG/serial for the left OTG port.');
+    message(cameraOnly() && !forUpload ? 'Choose USB Serial Device for video or Espressif USB JTAG/serial to upload.'
+      : 'Select Espressif USB JTAG/serial for the left OTG port.');
     let selected;
     try {
       selected = await navigator.serial.requestPort();
     } catch (error) {
       if (error.name !== 'NotFoundError') throw error;
-      message('No OTG port? Hold BOOT, tap RST, release BOOT and choose Connect ESP32 again.');
+      message(cameraOnly() && !forUpload ? webcamHint : 'No OTG port? Hold BOOT, tap RST, release BOOT and choose Connect ESP32 again.');
       return;
     }
     check();
     const info = selected.getInfo();
     const id = info.usbVendorId;
     if (id === 0x2e8a) throw new Error('You chose a Pico. Select the ESP32 USB programmer instead.');
-    if (id === 0x303a && !isNativePort(info)) throw new Error('Select Espressif USB JTAG/serial. Hold BOOT, tap RST and release BOOT to enter download mode.');
+    if (isCameraPort(info)) {
+      if (forUpload) throw new Error(cameraUploadHint);
+      if (!cameraOnly()) throw new Error('Select Camera only for serial video. ' + cameraUploadHint);
+    } else if (id === 0x303a && !isNativePort(info)) {
+      throw new Error('Select Espressif USB JTAG/serial. Hold BOOT, tap RST and release BOOT to enter download mode.');
+    }
     port = selected;
     if (cameraOnly()) aim.reset();
     update();
@@ -361,6 +382,11 @@ function preventLeave(event) { event.preventDefault(); event.returnValue = true;
 upload.onclick = () => uploadProgram();
 function uploadProgram(app) {
   if (!port || task || flashing) return;
+  if (serialCamera()) {
+    codeSheet.uploadResult('warning', cameraUploadHint);
+    message(cameraUploadHint, true);
+    return;
+  }
   const program = el('program').dataset.program;
   const name = program === 'camera' ? 'Camera only' : 'iPhone controls';
   stopLive();
@@ -378,7 +404,7 @@ function uploadProgram(app) {
     update();
     let verified = false;
     try {
-      const {flash} = await import('./flash.js?v=s3-uvc-2');
+      const {flash} = await import('./flash.js?v=s3-uvc-8');
       check();
       await board?.close();
       check();
@@ -390,8 +416,7 @@ function uploadProgram(app) {
       check();
       verified = true;
       if (program === 'camera') {
-        // After reboot the OTG port becomes a UVC device. Reopening the
-        // programmer here would turn a successful upload into a timeout.
+        // After reboot the webcam replaces the OTG programmer.
         const result = native ? 'Upload verified. Choose Live video to open the OV5640 webcam.'
           : 'Upload verified. Move the cable to OTG to use the OV5640 webcam.';
         codeSheet.uploadResult('success', result);
@@ -458,7 +483,8 @@ function startLive() {
   if (webcamMode()) return startWebcam(false);
   if (!matchesProgram() || task || live) return;
   const session = ++streamId;
-  const native = isNativePort(port.getInfo());
+  const vga = serialCamera();
+  const native = isNativePort(port.getInfo()) || vga;
   live = true;
   freshFrame = false;
   aim.note = '';
@@ -501,13 +527,16 @@ function startLive() {
       try { image = await createImageBitmap(jpeg); }
       catch { throw Object.assign(new Error('Unreadable preview image.'), {frameError:true}); }
       if (session !== streamId || source !== board || (task && !betweenKeys)) { image.close(); return; }
-      if (!((image.width === 320 && image.height === 240) || (image.width === 1024 && image.height === 768))) {
+      const expected = vga ? image.width === 640 && image.height === 480
+        : (image.width === 320 && image.height === 240) || (image.width === 1024 && image.height === 768);
+      if (!expected) {
         image.close();
         throw new Error('Unexpected image size. Check the Chapter 18 firmware.');
       }
       const now = performance.now();
       dropped = 0;
-      const rate = previousFrameAt === undefined ? '1 fps max' : (1000 / (now - previousFrameAt)).toFixed(1) + ' fps';
+      const rate = previousFrameAt === undefined ? (vga ? '15 fps target' : '1 fps max')
+        : (1000 / (now - previousFrameAt)).toFixed(1) + ' fps';
       previousFrameAt = now;
       const size = image.width + '×' + image.height;
       const info = el('stream-info');
@@ -520,7 +549,7 @@ function startLive() {
         (image.width === 1024 ? ' Upload the current firmware once for smaller 320×240 frames.' : '');
       badge.title = info.textContent;
       info.hidden = false;
-      aim.setPhoto(image, true);
+      aim.setPhoto(image, true, vga);
       focus.sample();
       if (!freshFrame) {
         freshFrame = true;
@@ -541,10 +570,12 @@ function startLive() {
       }
     } finally {
       if (frameRequest === done) {
-        nextPreviewAt = performance.now() + previewRestMs;
+        // CDC keeps the sensor running. Space its requests start-to-start.
+        // Legacy firmware needs a full second of rest after each transfer.
+        nextPreviewAt = vga ? requested + 1000 / 15 : performance.now() + previewRestMs;
         frameRequest = undefined;
       }
-      if (!betweenKeys) schedule(previewRestMs);
+      if (!betweenKeys) schedule(Math.max(0, Math.ceil(nextPreviewAt - performance.now())));
     }
   }
   next();
@@ -607,12 +638,14 @@ async function capture(check) {
   let image;
   try { image = await createImageBitmap(data); }
   catch { throw new Error('Cannot decode the camera photo. Capture again.'); }
-  if (image.width !== 1024 || image.height !== 768 || !board) {
+  const vga = serialCamera();
+  const width = vga ? 640 : 1024, height = vga ? 480 : 768;
+  if (image.width !== width || image.height !== height || !board) {
     image.close();
-    throw new Error('Expected a 1024 × 768 photo. Check the Chapter 18 firmware.');
+    throw new Error(`Expected a ${width} × ${height} photo. Check the Chapter 18 firmware.`);
   }
   check();
-  aim.setPhoto(image);
+  aim.setPhoto(image, false, vga);
   message(cameraOnly() ? 'Photo captured. Choose Save JPEG to download it.' : state === 'READY' ? 'Photo captured locally.' : pair);
 }
 el('capture').onclick = () => {
@@ -759,7 +792,7 @@ window.addEventListener('esp-leave', () => disconnect());
 window.addEventListener('pagehide', () => {
   // READY and WAIT both identify the camera. An unconfirmed port, a stopped
   // session or a board in the bootloader must remain a manual selection.
-  saveForReload(state && !flashing ? port : null, !el('pane').hidden);
+  saveForReload(state && !flashing && !serialCamera() ? port : null, !el('pane').hidden);
   if (port || task || webcam) disconnect();
 });
 message(offline());

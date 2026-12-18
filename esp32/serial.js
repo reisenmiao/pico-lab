@@ -11,6 +11,11 @@ export function isNativePort(info) {
   return info?.usbVendorId === 0x303a && info.usbProductId === 0x1001;
 }
 
+// The webcam's optional CDC port carries JPEGs. It cannot program flash.
+export function isCameraPort(info) {
+  return info?.usbVendorId === 0x303a && info.usbProductId === 0x0002;
+}
+
 function reconnect(message) {
   return Object.assign(new Error(message), { reconnect: true });
 }
@@ -51,15 +56,20 @@ export class CameraSerial {
 
   async open() {
     if (this.#opening || this.#closing) throw new Error('Choose a new serial connection.');
-    const native = isNativePort(this.#port.getInfo?.());
+    const info = this.#port.getInfo?.();
+    const camera = isCameraPort(info);
+    const native = isNativePort(info) || camera;
     // Web Serial requires line coding even for USB CDC. Only the TTL bridge
     // actually clocks bytes through a UART.
     this.#opening = this.#port.open({ baudRate: native ? 115200 : BAUD_RATE, bufferSize: 65536 });
     await this.#opening;
     try {
       if (this.#closing) throw reconnect('Connection closed.');
-      // Some USB adapters assert the active-low reset and boot lines on open.
-      if (!native) {
+      if (camera) {
+        // TinyUSB checks DTR before writing data to the host.
+        await this.#port.setSignals({dataTerminalReady: true, requestToSend: false});
+      } else if (!native) {
+        // Some USB adapters assert the active-low reset and boot lines on open.
         try {
           await this.#port.setSignals?.({dataTerminalReady: false, requestToSend: false});
         } catch { /* Adapters without modem signals use the physical RST button. */ }
@@ -268,12 +278,16 @@ export class CameraSerial {
     // A USB connection alone cannot identify the module on the ribbon.
     const fields = /^JPEG ([0-9]{1,6})(?: (OV5640))?$/.exec(header);
     const size = Number(fields?.[1]);
-    if (!(size >= 100 && size <= 600000)) throw reconnect('Invalid image header. USB session closed.');
+    const info = this.#port.getInfo?.();
+    const camera = isCameraPort(info);
+    if (!(size >= 100 && size <= (camera ? 60 * 1024 : 600000)) || (camera && !fields[2])) {
+      throw reconnect('Invalid image header. USB session closed.');
+    }
     const bytes = new Uint8Array(size);
     // Keep the full TTL budget for large stills, but notice a stalled OTG
     // preview after two seconds without a single byte of progress.
     const deadline = performance.now() + 16000;
-    const watchProgress = preview && isNativePort(this.#port.getInfo?.());
+    const watchProgress = camera || (preview && isNativePort(info));
     for (let offset = 0; offset < size;) {
       await this.#fill(watchProgress ? Math.min(deadline, performance.now() + 2000) : deadline);
       const part = this.#chunk.subarray(0, size - offset);

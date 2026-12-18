@@ -1,7 +1,7 @@
 // node --test pico-course/esp32/serial.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CameraSerial, isNativePort } from './serial.js';
+import { CameraSerial, isCameraPort, isNativePort } from './serial.js';
 
 const ready = 'CAM18 1 READY\n';
 const wait = 'CAM18 1 WAIT\n';
@@ -46,6 +46,41 @@ test('Camera only reports OV5640 after capture and blocks mouse dispatch', async
   assert.equal((await board.snapshot()).size, 100);
   await assert.rejects(board.click(), /Pair/);
   assert.deepEqual(commands.map(s => s.trim()), ['HELLO','FRAME','HELLO','SHOT','HELLO']);
+});
+
+test('webcam CDC opens as video only, asserts DTR and handles two full VGA replies', async t => {
+  const image = new Uint8Array(60 * 1024);
+  image.set([255, 216]);
+  image.set([255, 217], image.length - 2);
+  const {board, port, commands} = setup(t, (command, send) => {
+    if (command === 'HELLO\n') return send('CAM18 1 CAMERA\n');
+    send('JPEG 61440 OV', '5640\n', image.subarray(0, 512), image.subarray(512));
+  });
+  port.getInfo = () => ({usbVendorId:0x303a, usbProductId:0x0002});
+  let signals;
+  port.setSignals = value => { signals = value; };
+  assert.equal(isCameraPort(port.getInfo()), true);
+  assert.equal(isCameraPort({usbVendorId:0x303a, usbProductId:0x1001}), false);
+  assert.equal(isCameraPort({usbVendorId:0x2e8a, usbProductId:0x0002}), false);
+  assert.equal(isNativePort(port.getInfo()), false);
+  assert.equal(await board.open(), 'CAMERA');
+  assert.equal(port.options.baudRate, 115200);
+  assert.deepEqual(signals, {dataTerminalReady:true, requestToSend:false});
+  assert.equal((await board.preview()).size, image.length);
+  assert.equal((await board.snapshot()).size, image.length);
+  assert.equal(board.sensorModel, 'OV5640');
+  assert.deepEqual(commands, ['HELLO\n', 'FRAME\n', 'SHOT\n']);
+});
+
+test('webcam CDC rejects oversized JPEGs and invalid sensor headers', async t => {
+  for (const header of ['JPEG 61441 OV5640\n', 'JPEG 100\n']) {
+    const {board, port} = setup(t, (command, send) =>
+      send(command === 'HELLO\n' ? 'CAM18 1 CAMERA\n' : header));
+    port.getInfo = () => ({usbVendorId:0x303a, usbProductId:0x0002});
+    port.setSignals = () => {};
+    await board.open();
+    await assert.rejects(board.preview(), /Invalid image header/);
+  }
 });
 
 test('native S3 OTG carries preview, mouse and keyboard on the same connection', async t => {

@@ -5,12 +5,12 @@
 <title>Raspberry Pi Pico Starter Kit | Course</title>
 <link rel="stylesheet" href="pico-course.css?v=s3-otg-1">
 <link rel="stylesheet" href="esp32/controller.css?v=s3-uvc-1">
-<script type="module" src="esp32/controller.js?v=s3-uvc-2"></script>
-<script defer src="pico-catalog.js?v=s3-uvc-2"></script>
+<script type="module" src="esp32/controller.js?v=s3-uvc-8"></script>
+<script defer src="pico-catalog.js?v=s3-uvc-8"></script>
 <script defer src="pico-period.js?v=period-clock-5"></script>
 <script defer src="sim-lcd.js?v=course-layout-3"></script>
 <script defer src="pico-simulator.js?v=period-clock-5"></script>
-<script defer src="pico-course.js?v=s3-uvc-2"></script>
+<script defer src="pico-course.js?v=s3-uvc-8"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -337,7 +337,8 @@
               <summary>Camera setup</summary>
               <p>Plug the left <b>OTG</b> port into your computer. Choose <b>Connect ESP32</b>, select USB JTAG/serial, then <b>Upload</b>. Follow progress above Terminal on the Code sheet.</p>
               <p>After reset, choose <b>Live video</b> or <b>Capture</b> and allow camera access. Choose <b>Pico Lab OV5640</b> if prompted. Close other camera apps first. Focus magnifies the centre. Save JPEG keeps the rotation.</p>
-              <p>To upload again, pause video, hold BOOT, tap RST and release BOOT. Then choose <b>Connect ESP32</b>. The webcam has no serial port while running.</p>
+              <p>For direct video, choose <b>Connect ESP32</b>, select <b>USB Serial Device</b> and choose <b>Live video</b>. Disconnect to return to the webcam.</p>
+              <p>To upload again, disconnect, hold BOOT, tap RST and release BOOT. Select the USB JTAG/serial programmer.</p>
               <p>The sensor still receives power while paused. If it gets unusually hot, disconnect power if safe and have the board inspected or replaced.</p>
             </details>
           </div>
@@ -412,7 +413,7 @@
             </div>
             <details id="esp-ai">
               <summary>Find a target with AI</summary>
-              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-uvc-2" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
+              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-uvc-8" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
               <input id="esp-pair" type="password" maxlength="16" placeholder="Session code" aria-label="Vision session code" autocomplete="off" spellcheck="false">
               <input id="esp-label" type="text" maxlength="240" aria-label="Describe the target" placeholder="The gold Star button" autocomplete="off">
               <button type="button" id="esp-find" disabled>Review photo</button>
@@ -508,7 +509,7 @@
     <a target="_blank" rel="noopener noreferrer" href="https://github.com/espressif/esp32-camera#examples">JPEG capture and frame buffers</a>
     <a target="_blank" rel="noopener noreferrer" href="https://github.com/espressif/arduino-esp32/blob/2.0.17/libraries/ESP32/examples/Camera/CameraWebServer/CameraWebServer.ino">Arduino CameraWebServer over Wi-Fi</a>
     <a target="_blank" rel="noopener noreferrer" href="https://github.com/LK-Hour/Webcam-ESP32/blob/main/main/usb_webcam_main.c">ESP32-S3 N16R8 and OV5640 USB webcam</a>
-    <p>These links open source code on GitHub. Pico Lab uses USB serial. The webcam example uses USB Video Class (UVC) and requires different firmware.</p>
+    <p>These links open source code on GitHub. Camera only supports USB Video Class (UVC) and direct USB serial video. The iPhone controls use USB serial.</p>
   </section>
   <section class="kit-files"><h3>Starter kit materials</h3>
   <p>Extract the LAFVIN kit, including the inner ZIP. Choose the folder containing C, MicroPython and Piper_Make to read its lessons in this tab.</p>
