@@ -104,11 +104,13 @@
 #esp-pad button:first-child {grid-column:2}
 #esp-pad button:nth-child(2) {grid-column:1}
 #esp-pad button:last-child {grid-column:2}
-.esp-mouse>div:last-child {flex:1;max-width:210px}
+.esp-gestures {display:grid;flex:1;gap:.45em;max-width:210px}
 #esp-panel #esp-click,#esp-panel #esp-move,#esp-panel #esp-find,#esp-accept {
   background:var(--ink);border-color:var(--ink);color:white
 }
-#esp-panel #esp-click {width:100%;padding:.88em .3em}
+#esp-panel .esp-gestures button {display:flex;align-items:center;justify-content:center;gap:.4em;padding:.7em .25em;white-space:nowrap}
+#esp-panel #esp-swipe {color:#135d50;background:#edf6f1;border-color:#aecbc0}
+.esp-gestures svg {width:1.13em;height:1.13em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 #esp-panel #esp-stream-info {font-variant-numeric:tabular-nums;color:#07695d}
 #esp-panel button:enabled:hover,#esp-accept:hover {box-shadow:inset 0 0 0 2px #399887}
 #esp-panel button:enabled:active {transform:translateY(1px)}
@@ -166,7 +168,8 @@
   #esp-panel .esp-compose button {min-width:5.7em}
   .esp-aim .esp-tools button {flex:auto}
   #esp-panel .esp-mouse p {font-size:.85em}
-  #esp-panel #esp-click {padding:.6em 0}
+  .esp-gestures svg {display:none}
+  #esp-panel .esp-gestures button {padding:.6em 0}
 }
 @container controller (max-width:340px) {
   .esp-inputs svg {display:none}
@@ -177,7 +180,7 @@
   .esp-workspace {grid-template-rows:minmax(112px,1fr) auto}
   .esp-heading,.esp-mouse {flex-wrap:wrap}
   .esp-mouse {justify-content:center}
-  #esp-panel #esp-click {padding:.25em .6em}
+  #esp-panel .esp-gestures button {padding:.35em .2em}
   .esp-aim {gap:4px}
   .esp-aim .esp-tools {flex-wrap:wrap}
   #esp-panel .esp-aim .esp-tools button {padding:.3em}

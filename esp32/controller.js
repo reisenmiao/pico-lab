@@ -1,7 +1,7 @@
-import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-session-1';
+import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-swipe-1';
 import { saveForReload, takeReloadSession, previouslySelectedPort } from './reconnect.js?v=s3-reload-1';
 import { Aim } from './aim.js?v=s3-otg-1';
-import { cameraCode } from './code-sheet.js?v=s3-session-1';
+import { cameraCode } from './code-sheet.js?v=s3-swipe-1';
 import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
 import { focusAid } from './focus.js?v=s3-otg-1';
 
@@ -19,6 +19,9 @@ const heatAdvice = 'If the camera or board is unusually hot, unplug it safely an
 let port, board, state, task, generation = 0, flashing = false, recovering = false;
 let lastRecovery = -Infinity;
 let live = false, freshFrame = false, frameRequest, frameTimer, statusPoll, typingFrame, streamId = 0;
+// Share the cooldown across pause/resume, retries and previews during typing.
+const previewRestMs = 1000;
+let nextPreviewAt = 0;
 const keyboard = keyboardPanel(el, run, () => state && board, () => typingFrame?.());
 const focus = focusAid(aim, el('focus'), el('sharpness'), update);
 const codeSheet = cameraCode({
@@ -80,7 +83,7 @@ function update() {
     : live && aim.box && !mouse ? 'Pair the iPhone to measure the pointer and click in the video.' : !photo && aim.box
     ? 'Capture again to use the same crop. Keep the camera and phone still.' : aim.instruction;
   el('scale').textContent = aim.scale ? aim.scale.toFixed(2) + ' px / count' : '';
-  for (const button of [...arrows, el('click'), el('step')]) button.disabled = busy || !mouse;
+  for (const button of [...arrows, el('click'), el('swipe'), el('step')]) button.disabled = busy || !mouse;
   el('measure').disabled = aim.busy || !mouse || !aim.pointer || !!aim.measuring;
   el('move').hidden = live;
   el('move').disabled = aim.busy || !mouse || !aim.pointer || !aim.scale || !aim.target;
@@ -334,7 +337,7 @@ function uploadProgram(app) {
     update();
     let verified = false;
     try {
-      const {flash} = await import('./flash.js?v=s3-session-1');
+      const {flash} = await import('./flash.js?v=s3-swipe-1');
       check();
       await board?.close();
       check();
@@ -399,7 +402,7 @@ function startLive() {
   const badge = el('live-status');
   badge.hidden = false;
   badge.textContent = 'Starting…';
-  let since = performance.now(), count = 0, bytes = 0, requestMs = 0, dropped = 0;
+  let previousFrameAt, dropped = 0;
   function schedule(delay) {
     if (session === streamId) frameTimer = setTimeout(next, delay);
   }
@@ -409,13 +412,18 @@ function startLive() {
   async function next(betweenKeys = false) {
     if (session !== streamId) return;
     if (el('pane').hidden || document.hidden || !state) { stopLive(); return; }
+    const remaining = nextPreviewAt - performance.now();
+    if (remaining > 0) {
+      if (!betweenKeys) schedule(Math.ceil(remaining));
+      return;
+    }
     if ((task && !betweenKeys) || frameRequest || statusPoll) {
       if (!betweenKeys) schedule(native ? 12 : 60);
       return;
     }
     const source = board;
     const requested = performance.now();
-    let done, backoff = 0;
+    let done;
     try {
       const request = source.preview();
       // Other commands wait for completion. Only this loop handles the
@@ -434,24 +442,19 @@ function startLive() {
       }
       const now = performance.now();
       dropped = 0;
-      bytes += jpeg.size;
-      requestMs += received - requested;
-      count++;
-      if (!freshFrame || now - since >= 1200) {
-        const fps = count * 1000 / Math.max(1, now - since);
-        const size = image.width + '×' + image.height;
-        const info = el('stream-info');
-        badge.textContent = 'Live · ' + fps.toFixed(1) + ' fps · ' + size;
-        const mean = bytes / count;
-        info.textContent = (native ? 'Native USB (OTG) · ' : 'TTL · ') + size + ' · ' + (mean / 1024).toFixed(1) + ' KiB/frame · ' +
-          Math.round(requestMs / count) + ' ms per request · ' + (bytes / Math.max(1, requestMs)).toFixed(1) +
-          ' kB/s.' + (native ? '' : ' At ' + BAUD_RATE + ' baud the image alone needs at least ' +
-          Math.ceil(mean * 10000 / BAUD_RATE) + ' ms.') +
-          (image.width === 1024 ? ' Upload the current firmware once for smaller 320×240 frames.' : '');
-        badge.title = info.textContent;
-        info.hidden = false;
-        if (now - since >= 1200) { count = bytes = requestMs = 0; since = now; }
-      }
+      const rate = previousFrameAt === undefined ? '1 fps max' : (1000 / (now - previousFrameAt)).toFixed(1) + ' fps';
+      previousFrameAt = now;
+      const size = image.width + '×' + image.height;
+      const info = el('stream-info');
+      badge.textContent = 'Live · ' + rate + ' · ' + size;
+      const requestMs = received - requested;
+      info.textContent = (native ? 'Native USB (OTG) · ' : 'TTL · ') + size + ' · ' + (jpeg.size / 1024).toFixed(1) + ' KiB/frame · ' +
+        Math.round(requestMs) + ' ms per request · ' + (jpeg.size / Math.max(1, requestMs)).toFixed(1) +
+        ' kB/s.' + (native ? '' : ' At ' + BAUD_RATE + ' baud the image alone needs at least ' +
+        Math.ceil(jpeg.size * 10000 / BAUD_RATE) + ' ms.') +
+        (image.width === 1024 ? ' Upload the current firmware once for smaller 320×240 frames.' : '');
+      badge.title = info.textContent;
+      info.hidden = false;
       aim.setPhoto(image, true);
       focus.sample();
       if (!freshFrame) {
@@ -465,7 +468,6 @@ function startLive() {
         if (error.frameError && ++dropped === 1) {
           freshFrame = false;
           badge.textContent = 'Skipped frame';
-          backoff = 400;
           update();
           return;
         }
@@ -473,10 +475,11 @@ function startLive() {
         message('Video paused. ' + error.message + ' ' + heatAdvice, true);
       }
     } finally {
-      if (frameRequest === done) frameRequest = undefined;
-      // Pace the OTG preview at up to eight requests per second. The board
-      // independently stops XCLK between images, including during USB stalls.
-      if (!betweenKeys) schedule(backoff || (native ? Math.max(0, 125 - (performance.now() - requested)) : 12));
+      if (frameRequest === done) {
+        nextPreviewAt = performance.now() + previewRestMs;
+        frameRequest = undefined;
+      }
+      if (!betweenKeys) schedule(previewRestMs);
     }
   }
   next();
@@ -571,6 +574,17 @@ el('click').onclick = () => run(async check => {
   // keep orientation, crop and measured scale while the mount stays fixed.
   aim.clearPhoto();
 });
+el('swipe').onclick = () => {
+  // Keep the passcode screen out of the preview and discard stale targets.
+  stopLive();
+  aim.clearPhoto();
+  return run(async check => {
+    message('Swiping up from the bottom edge…');
+    await board.swipeUp();
+    check();
+    message('Swipe sent. Check the iPhone and enter your passcode there if prompted.');
+  });
+};
 
 el('pair').oninput = update;
 el('label').oninput = () => { aim.target = null; aim.draw(); update(); };

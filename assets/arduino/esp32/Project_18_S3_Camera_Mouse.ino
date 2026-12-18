@@ -2,7 +2,8 @@
 // ESP32S3 Dev Module, 16 MB flash, QIO 80 MHz, 16M Flash (3MB APP/9.9MB FATFS),
 // OPI PSRAM, Hardware CDC and JTAG, USB CDC On Boot enabled, Core Debug Level None.
 // Connect the left USB-C port marked OTG. One BLE device provides mouse and keyboard.
-// FRAME and SHOT run the camera in short bursts. Stopping XCLK leaves power connected.
+// FRAME and SHOT leave XCLK off for at least one second between images.
+// The sensor still has power. Stop using hardware that gets unusually hot.
 // Only the desktop helper talks to the vision API. No API key goes on this board.
 #include <Arduino.h>
 
@@ -29,7 +30,7 @@ BLECharacteristic* keyboardInput;
 BLE2902* keyboardSubscription;
 volatile bool connected = false, advertiseAgain = false;
 constexpr uint8_t cameraClockPin = 15;  // XCLK on the ESP32-S3-EYE pin map.
-constexpr uint32_t cameraRestMs = 100;
+constexpr uint32_t cameraRestMs = 1000;
 bool cameraReady = false, cameraFault = false;
 uint32_t cameraStoppedMs = 0;
 
@@ -333,13 +334,37 @@ bool keyNumber(const char*& p, uint8_t& value) {
 }
 
 bool reportMouse(uint8_t buttons, int x, int y) {
-  if (!mouseReady()) return false;
   uint8_t bytes[] = {buttons, (uint8_t)x, (uint8_t)y};
   mouseInput->setValue(bytes, sizeof(bytes));
+  if (!mouseReady()) return false;
   delivery.queued = false;
   mouseInput->notify();
   delay(20);
   return delivery.queued && mouseReady();
+}
+
+bool releaseMouse() {
+  // Always clear the readable button state, even after losing USB or BLE.
+  bool released = reportMouse(0, 0, 0);
+  if (!released && mouseReady()) released = reportMouse(0, 0, 0);
+  return released;
+}
+
+bool swipeUp() {
+  // Relative pointer only. Keep the user's horizontal position and move
+  // to the bottom edge before pressing. The camera is never requested.
+  if (!mouseReady()) return false;
+  for (int step = 0; step < 20; ++step) {
+    if (!usbPresent() || !reportMouse(0, 0, 100)) return false;
+  }
+  if (!usbPresent()) return false;
+  bool ok = reportMouse(1, 0, 0);
+  for (int step = 0; ok && step < 18; ++step) {
+    ok = usbPresent() && reportMouse(1, 0, -20);
+  }
+  // Never repeat a press or drag on error. Only the release may retry.
+  const bool released = releaseMouse();
+  return ok && released;
 }
 
 bool moveMouse(int x, int y) {
@@ -399,11 +424,12 @@ void command(const char* line) {
   const char* p = line + 5;
   if (!strncmp(line, "MOVE ", 5) && parseAxis(p, x) && *p++ == ' ' && parseAxis(p, y) && !*p) {
     ok = moveMouse(x, y);
+  } else if (!strcmp(line, "SWIPE_UP")) {
+    ok = swipeUp();
   } else if (!strcmp(line, "CLICK")) {
     // A movement never clicks. The user must request each press separately.
     bool pressed = reportMouse(1, 0, 0);
-    bool released = reportMouse(0, 0, 0);
-    if (!released && mouseReady()) released = reportMouse(0, 0, 0);
+    bool released = releaseMouse();
     ok = pressed && released;
   } else {
     reply("ERR Bad command\n");

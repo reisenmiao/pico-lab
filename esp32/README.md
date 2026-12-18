@@ -103,7 +103,14 @@ that only one component handles the binary stream.
 | `SHOT` | One 1024 × 768 photo |
 | `MOVE dx dy` | Relative mouse motion, each axis from −1200 to 1200 |
 | `CLICK` | One left click |
+| `SWIPE_UP` | Move to the bottom at the current horizontal position and drag upward once |
 | `KEY modifier usage` | One key press and release, including any modifiers |
+
+**Swipe up** pauses the preview and clears the image before the gesture.
+The controller checks mouse readiness and sends a single command. After
+pressing, the sketch attempts to release the button even on interruption.
+The iPhone decides whether to accept the gesture. Enter any passcode
+directly on the phone.
 
 Each image reply starts with `JPEG n` followed by LF and exactly `n` binary
 bytes. There is no trailing newline. The [camera driver](https://github.com/espressif/esp32-camera#readme)
@@ -111,9 +118,10 @@ uses one JPEG buffer in PSRAM. After the first start, a size change or a
 still request, the firmware discards two frames and checks the JPEG size.
 It holds the buffer while it [detaches the sensor clock](https://github.com/espressif/esp32-camera/issues/869)
 on GPIO15. It then sends the image over USB and releases the buffer.
-Each request leaves the clock low for at least 100 ms before the next image.
-The browser spaces ordinary OTG preview requests at least 125 ms apart.
-Actual FPS depends on capture and transfer times.
+The firmware keeps the camera clock low for at least one second between
+captures. The browser also waits a second after each preview, including
+skipped frames, pauses and previews during typing. Live video runs at
+up to 1 fps. Capture and USB transfer time can reduce that rate.
 
 The OV2640 still receives power with XCLK low. This board has no camera
 power-down pin in the selected wiring. There is no sensor temperature
@@ -139,7 +147,7 @@ Avoid automatically resending a key after an error.
 Use Espressif's [Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/tree/2.0.17).
 Place the [source sketch](../assets/arduino/esp32/Project_18_S3_Camera_Mouse.ino)
 in a directory named `Project_18_S3_Camera_Mouse`. Its SHA-256 digest is
-`df8ce743e3265c1ee2a795854719faf59da2f57de8b7023d0e3cd082bed84cbb`.
+`1d68b26ad4439a8d923a087fb0f7bb512c487390e5e758939ff5262a17db1ad0`.
 Select ESP32S3 Dev Module, 16 MB flash, QIO at 80 MHz, OPI PSRAM and the
 16 MB partition scheme with a 3 MB application and 9.9 MB FATFS.
 Select Hardware CDC and JTAG, enable USB CDC On Boot and use the
@@ -154,8 +162,8 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM
 The bundled build used a staging sketch named `sketch.ino` and GCC's
 `-ffile-prefix-map` for C and C++ to omit local build paths. Timestamps
 and build paths can change the binary digest between builds.
-The bundled `camera-mouse.bin` contains 965,120 bytes with SHA-256
-`ce10f7a2eb65044fb9e09541bdee2188416e30b00077df231256a957d02e8f82`.
+The bundled `camera-mouse.bin` contains 965,312 bytes with SHA-256
+`1f63e7d7802a47451a01b53da5a010a3750937f3cb5dd3905aa35e05bf0efc01`.
 
 Copy the following files into `firmware/s3/`.
 

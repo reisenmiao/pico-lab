@@ -131,6 +131,17 @@ export class CameraSerial {
     await this.#mouse('CLICK');
   }
 
+  async swipeUp() {
+    try {
+      await this.#mouse('SWIPE_UP');
+    } catch (error) {
+      if (error instanceof BoardError && error.message === 'Bad command') {
+        throw new Error('Swipe up needs the latest Chapter 18 firmware. Use Upload only on a working board.');
+      }
+      throw error;
+    }
+  }
+
   async #mouse(command) {
     if (await this.status() !== 'READY') throw new Error('Pair Pico Lab Mouse in AssistiveTouch first.');
     await this.#request(command);

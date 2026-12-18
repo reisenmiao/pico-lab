@@ -1,5 +1,5 @@
 import { ESPLoader, Transport, ESPRESSIF_VID } from './vendor/esptool-js-0.7.1.js';
-import { isNativePort } from './serial.js?v=s3-session-1';
+import { isNativePort } from './serial.js?v=s3-swipe-1';
 
 function usbDisconnected() {
   return new Error('USB Serial/JTAG disconnected. Wait for the port to return, then reconnect and retry Upload.');
@@ -26,8 +26,8 @@ const startupImages = [
 ];
 const bundledApp = {
   file: 's3/camera-mouse.bin', address: 0x10000,
-  sha256: 'ce10f7a2eb65044fb9e09541bdee2188416e30b00077df231256a957d02e8f82',
-  md5: '7a32deee10ed8a68d59779c138ee5945'
+  sha256: '1f63e7d7802a47451a01b53da5a010a3750937f3cb5dd3905aa35e05bf0efc01',
+  md5: '320d45f6a27fc7b59050c787377cf5fc'
 };
 const appPartitionSize = 3 * 1024 * 1024;
 

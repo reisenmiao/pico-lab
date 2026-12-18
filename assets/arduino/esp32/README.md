@@ -37,11 +37,18 @@ The camera uses a relative Bluetooth mouse. The cyan ring estimates the pointer 
 
 ## Live video and the Code sheet
 
+**Swipe up** in **Controller → Mouse** works without video. On the awake
+Lock Screen, use the arrows to line up the pointer with the centre of
+the bottom bar. Choose **Swipe up** to pause the preview and drag upward
+once from the bottom. If iOS ignores the drag, swipe on the phone.
+Enter your passcode directly on the iPhone. The button requires the
+updated Chapter 18 firmware.
+
 **Live video** previews the camera over USB even before iPhone pairing. The updated firmware sends 320 x 240 frames over native USB. The Live badge shows measured frame rate and size. Open **USB & iPhone setup** while streaming for JPEG size, request time and throughput. With older TTL firmware, upload the update once and switch to OTG.
 
 The controller skips an occasional damaged preview. Repeated errors pause video. If USB drops, it briefly tries the same OTG port and leaves video paused. Check the phone before sending more input. The controller never replays clicks or keystrokes.
 
-The current firmware starts the camera only on an image request. It uses one buffer and stops the sensor clock before sending each image. The sensor still receives power. Earlier firmware can keep capturing while paused. A page refresh alone cannot change firmware on the board.
+Live preview runs at **1 fps maximum**. The current firmware starts the camera only on an image request. It uses one buffer, stops the sensor clock before sending each image and keeps the clock off for at least one second between images. The sensor still receives power. Earlier firmware can keep capturing while paused. A page refresh alone cannot change firmware on the board.
 
 **Pause** freezes a frame for aiming. **Capture** pauses the stream and takes a 1024 x 768 photo. Video stays on the computer. Only a photo you review and approve can go to the optional AI helper.
 

@@ -306,6 +306,35 @@ test('malformed readiness cannot trigger a click', async t => {
   assert.deepEqual(commands, ['HELLO\n', 'HELLO\n']);
 });
 
+test('swipe checks mouse readiness, sends one gesture and never captures or types', async t => {
+  let state = wait;
+  const {board, commands} = setup(t, (cmd, send) => send(cmd === 'HELLO\n' ? state : 'OK\n'));
+  await board.open();
+  await assert.rejects(board.swipeUp(), /Pair/);
+  state = ready;
+  await board.swipeUp();
+  assert.deepEqual(commands, ['HELLO\n', 'HELLO\n', 'HELLO\n', 'SWIPE_UP\n']);
+});
+
+test('old firmware gets an upload hint and no workaround clicks', async t => {
+  const {board, commands} = setup(t, (cmd, send) =>
+    send(cmd === 'HELLO\n' ? ready : 'ERR Bad command\n'));
+  await board.open();
+  await assert.rejects(board.swipeUp(), /Upload/);
+  assert.equal(await board.status(), 'READY');
+  assert.deepEqual(commands, ['HELLO\n','HELLO\n','SWIPE_UP\n','HELLO\n']);
+});
+
+test('swipe is never replayed after a lost acknowledgement', async t => {
+  quickTimeouts(t);
+  const {board, commands} = setup(t, (cmd, send) => {
+    if (cmd === 'HELLO\n') send(ready);
+  });
+  await board.open();
+  await assert.rejects(board.swipeUp(), {reconnect:true});
+  assert.deepEqual(commands, ['HELLO\n','HELLO\n','SWIPE_UP\n']);
+});
+
 test('one missed background HELLO can recover in place, an action never retries', async t => {
   quickTimeouts(t);
   const {board, commands, port} = setup(t, (_, send) => {
