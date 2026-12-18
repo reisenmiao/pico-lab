@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="548" height="688" viewBox="0 0 548 688" role="img" aria-labelledby="title desc">
   <title id="title">ESP32-S3-CAM · one cable for upload and live video</title>
-  <desc id="desc">Photograph of the front of the diymore ESP32-S3-CAM. With the lens facing you, connect the left port marked OTG below RST to a computer with a USB data cable. Leave TTL below BOOT empty.</desc>
+  <desc id="desc">USB port reference for the diymore ESP32-S3-CAM. The example photo shows a different camera module. With the lens facing you, connect the left port marked OTG below RST to a computer with a USB data cable. Leave TTL below BOOT empty.</desc>
   <defs>
     <clipPath id="board"><rect x="152" y="12" width="244" height="540" rx="8"/></clipPath>
     <style>
@@ -17,8 +17,8 @@
     <path d="M22 146H113L136 163H248 M24 424H196 M347 424H525"/>
     <g fill="#fff"><circle cx="248" cy="163" r="4"/><circle cx="196" cy="424" r="4"/><circle cx="347" cy="424" r="4"/></g>
   </g>
-  <text class="key" x="21" y="109">OV2640</text>
-  <text class="minor" x="21" y="133">Camera</text>
+  <text class="key" x="21" y="109">Camera</text>
+  <text class="minor" x="21" y="133">Example only</text>
   <text class="key" x="24" y="408">RST</text>
   <text class="key" x="524" y="408" text-anchor="end">BOOT</text>
   <rect x="280" y="473" width="78" height="69" rx="8" fill="none" stroke="#859a9a" stroke-dasharray="6 4" stroke-width="3"/>

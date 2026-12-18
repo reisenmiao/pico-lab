@@ -1,7 +1,7 @@
-import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-swipe-1';
+import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-only-1';
 import { saveForReload, takeReloadSession, previouslySelectedPort } from './reconnect.js?v=s3-reload-1';
 import { Aim } from './aim.js?v=s3-otg-1';
-import { cameraCode } from './code-sheet.js?v=s3-swipe-1';
+import { cameraCode } from './code-sheet.js?v=s3-only-1';
 import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
 import { focusAid } from './focus.js?v=s3-otg-1';
 
@@ -22,7 +22,9 @@ let live = false, freshFrame = false, frameRequest, frameTimer, statusPoll, typi
 // Share the cooldown across pause/resume, retries and previews during typing.
 const previewRestMs = 1000;
 let nextPreviewAt = 0;
-const keyboard = keyboardPanel(el, run, () => state && board, () => typingFrame?.());
+const cameraOnly = () => el('program').dataset.program === 'camera';
+const matchesProgram = () => !!state && (state === 'CAMERA') === cameraOnly();
+const keyboard = keyboardPanel(el, run, () => !cameraOnly() && matchesProgram() && board, () => typingFrame?.());
 const focus = focusAid(aim, el('focus'), el('sharpness'), update);
 const codeSheet = cameraCode({
   supported,
@@ -42,11 +44,33 @@ function message(text, error = false) {
   el('status').classList.toggle('esp-warning', error);
 }
 
+function connectedHint() {
+  if (!matchesProgram()) return cameraOnly()
+    ? 'The board is running iPhone controls. Upload Camera only to change programs.'
+    : 'The board is running Camera only. Select Camera only or upload iPhone controls.';
+  return cameraOnly() ? 'Camera ready. Choose Live video or Capture.' : state === 'READY' ? ready : pair;
+}
+
 function update() {
   const busy = !!task || flashing;
-  const mouse = state === 'READY';
+  const only = cameraOnly();
+  const mouse = !only && state === 'READY';
   const photo = Boolean(aim.full);
   const native = isNativePort(port?.getInfo());
+  el('iphone-mode').disabled = el('camera-only').disabled = busy;
+  el('ble').hidden = el('phone-options').hidden = el('reset').hidden = only;
+  el('camera-footer').hidden = !only;
+  el('panel').classList.toggle('camera-only', only);
+  el('heading').textContent = only ? 'USB camera' : 'ESP32-S3 Controller';
+  el('check').title = only ? 'Check camera connection' : 'Check USB and iPhone pairing';
+  upload.title = only ? 'Upload Camera only' : 'Upload iPhone controls';
+  el('save').disabled = !only || !photo || busy;
+  if (only) {
+    const dimensions = photo ? [aim.full.width, aim.full.height] : [];
+    if (aim.turns % 2) dimensions.reverse();
+    const model = board?.sensorModel;
+    el('size').textContent = photo ? dimensions.join(' × ') + (model ? ' · ' + model : '') : 'No image yet';
+  }
   codeSheet.update(!!port, busy, native);
   keyboard.update(busy);
   focus.update(busy);
@@ -60,22 +84,24 @@ function update() {
     : 'Select Espressif USB JTAG/serial on the left OTG port below RST';
   upload.disabled = busy || !port;
   el('check').disabled = busy || !board;
-  el('capture').disabled = busy || !state;
+  el('capture').disabled = busy || !matchesProgram();
   el('rotate').disabled = busy || !photo;
   el('reset').disabled = busy || !photo;
   const showGuide = !photo && !state;
   el('photo').hidden = !showGuide;
   el('empty').hidden = photo || showGuide;
-  el('hint').textContent = live ? 'Waiting for the first frame…' : state ? 'Choose Live video or Capture.'
+  el('hint').textContent = live ? 'Waiting for the first frame…' : state && !matchesProgram() ? 'Select the matching program or upload.'
+    : state ? 'Choose Live video or Capture.'
     : 'Waiting for Chapter 18 firmware';
-  el('live').disabled = !state || (!live && busy);
+  el('live').disabled = !matchesProgram() || (!live && busy);
   el('live').textContent = live ? 'Pause' : 'Live video';
   el('live').setAttribute('aria-pressed', String(live));
   aim.liveClick = live && mouse && freshFrame && aim.pointer && aim.scale && !aim.measuring && !aim.inspecting ? clickLive : null;
-  aim.busy = busy || aim.inspecting || (live && (!freshFrame || (!!aim.box && !mouse)));
+  aim.busy = only || busy || aim.inspecting || (live && (!freshFrame || (!!aim.box && !mouse)));
   if (aim.busy) aim.start = null;
   el('image').classList.toggle('direct', !!aim.liveClick);
   el('image').setAttribute('aria-label', aim.inspecting ? 'Magnified centre. Click Focus again to exit.'
+    : only ? 'USB camera image'
     : aim.liveClick ? 'Click the live video to tap the iPhone.'
     : 'Camera view. Drag to crop the screen or mark the pointer.');
   el('instruction').textContent = aim.inspecting ? 'Aim at small text. Adjust the camera distance for a higher score. Tap Focus again to exit.'
@@ -189,7 +215,7 @@ async function handshake(check, mode = 'manual') {
   } else {
     const tip = isNativePort(port.getInfo()) ? '' : 'TTL preview. Upload the update and move this cable to OTG for faster video. ';
     await keyboard.poll(check);
-    message(tip + (state === 'READY' ? ready : pair));
+    message(tip + connectedHint());
   }
 }
 
@@ -238,7 +264,7 @@ function linkFailure(reason) {
       await reopen(check, [250, 500, 1000, 1500]);
       check();
       recovering = false;
-      message('USB restored. Video is paused. ' + (state === 'READY' ? ready : pair));
+      message('USB restored. Video is paused. ' + connectedHint());
     } catch (error) {
       check();
       await disconnect(reason + ' ' + heatAdvice);
@@ -249,6 +275,7 @@ function linkFailure(reason) {
 // Wait for the course to restore the chapter and sheet layout. Never open
 // a chooser, start video or upload firmware during a reload.
 window.addEventListener('DOMContentLoaded', () => {
+  update();
   const session = takeReloadSession();
   if (!session || !supported || !navigator.serial.getPorts || el('control').hidden || port || task) return;
   if (session.showController && el('pane').hidden) openSheet();
@@ -300,8 +327,10 @@ function refresh(quiet = false) {
       aim.scale = null;
       clearPoints();
     }
-    if (next !== state || !quiet) message(next === 'READY' ? ready : pair);
+    const changed = next !== state;
     state = next;
+    if (!matchesProgram()) stopLive();
+    if (changed || !quiet) message(connectedHint());
     await keyboard.poll(check);
   }, quiet);
 }
@@ -317,6 +346,8 @@ setInterval(() => {
 function preventLeave(event) { event.preventDefault(); event.returnValue = true; }
 upload.onclick = () => uploadProgram();
 function uploadProgram(app) {
+  const program = el('program').dataset.program;
+  const name = program === 'camera' ? 'Camera only' : 'iPhone controls';
   stopLive();
   window.dispatchEvent(new Event('esp-show-code'));
   return run(async (check, signal) => {
@@ -325,7 +356,7 @@ function uploadProgram(app) {
     const firmware = app ? 'the sketch compiled locally from the Code sheet' : 'the bundled Chapter 18 firmware. Editor changes are excluded';
     const usb = [info.usbVendorId, info.usbProductId].map(n => n?.toString(16).padStart(4,'0')).join(' / ');
     if (!await codeSheet.confirmUpload(
-      'Confirm the selected programmer' + (info.usbVendorId ? ' (' + usb + ')' : '') +
+      'Upload ' + name + '. Confirm the selected programmer' + (info.usbVendorId ? ' (' + usb + ')' : '') +
       ' is connected to the ' + (native ? 'left OTG' : 'right TTL') + ' port of your ESP32-S3-CAM N16R8. Upload replaces its program with ' + firmware +
       '. Keep USB connected until verification finishes.' + (native ? '' : ' Then move the same cable to OTG for video and controls.'),
       signal)) return;
@@ -337,7 +368,7 @@ function uploadProgram(app) {
     update();
     let verified = false;
     try {
-      const {flash} = await import('./flash.js?v=s3-swipe-1');
+      const {flash} = await import('./flash.js?v=s3-only-1');
       check();
       await board?.close();
       check();
@@ -345,7 +376,7 @@ function uploadProgram(app) {
       await flash(port, (percent, detail) => {
         // Let the flasher finish safely even if the course changes lessons.
         if (!signal.aborted) codeSheet.uploadProgress(percent, detail);
-      }, 's3', app);
+      }, 's3', app, program);
       check();
       verified = true;
       if (!native) {
@@ -357,7 +388,8 @@ function uploadProgram(app) {
       await reopen(check, [600, 500, 1000, 1500]);
       check();
       lastRecovery = -Infinity;
-      codeSheet.uploadResult('success', 'Upload verified. ESP32-S3 ready on OTG.');
+      if (matchesProgram()) codeSheet.uploadResult('success', 'Upload verified. ESP32-S3 ready on OTG.');
+      else codeSheet.uploadResult('warning', 'Upload verified. ' + connectedHint());
     } catch (error) {
       if (signal.aborted) return;
       codeSheet.uploadResult(verified ? 'warning' : 'error', verified ? reconnectOTG : error.message);
@@ -390,8 +422,16 @@ function stopLive() {
   update();
 }
 
+window.addEventListener('esp-program-change', () => {
+  stopLive();
+  aim.reset();
+  el('pair').value = el('label').value = '';
+  message(state ? connectedHint() : port ? 'USB selected. Choose Upload or check the connection.' : offline());
+  update();
+});
+
 function startLive() {
-  if (!state || task || live) return;
+  if (!matchesProgram() || task || live) return;
   const session = ++streamId;
   const native = isNativePort(port.getInfo());
   live = true;
@@ -507,7 +547,7 @@ async function capture(check) {
   }
   check();
   aim.setPhoto(image);
-  message(state === 'READY' ? 'Photo captured locally.' : pair);
+  message(cameraOnly() ? 'Photo captured. Choose Save JPEG to download it.' : state === 'READY' ? 'Photo captured locally.' : pair);
 }
 el('capture').onclick = () => {
   stopLive();
@@ -517,6 +557,27 @@ el('capture').onclick = () => {
   });
 };
 el('rotate').onclick = () => { aim.rotate(); update(); };
+el('save').onclick = () => {
+  const bitmap = aim.full;
+  if (!cameraOnly() || !bitmap) return;
+  // Use native pixels. The display canvas may be scaled or magnified for focus.
+  const canvas = document.createElement('canvas');
+  const {width, height} = bitmap;
+  canvas.width = aim.turns % 2 ? height : width;
+  canvas.height = aim.turns % 2 ? width : height;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate(aim.turns * Math.PI / 2);
+  ctx.drawImage(bitmap, -width / 2, -height / 2);
+  canvas.toBlob(blob => {
+    if (!blob) return message('Cannot save this image. Capture again.', true);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'esp32-camera-' + Date.now() + '.jpg';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }, 'image/jpeg', .95);
+};
 el('reset').onclick = () => { aim.clearCrop(); update(); };
 el('mark').onclick = clearPoints;
 

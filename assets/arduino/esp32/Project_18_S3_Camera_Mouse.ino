@@ -1,4 +1,4 @@
-// Pico Lab 18 | ESP32-S3-CAM N16R8 + OV2640 | Arduino ESP32 2.0.17
+// Pico Lab 18 | ESP32-S3-CAM N16R8 + OV5640 | Arduino ESP32 2.0.17
 // ESP32S3 Dev Module, 16 MB flash, QIO 80 MHz, 16M Flash (3MB APP/9.9MB FATFS),
 // OPI PSRAM, Hardware CDC and JTAG, USB CDC On Boot enabled, Core Debug Level None.
 // Connect the left USB-C port marked OTG. One BLE device provides mouse and keyboard.
@@ -32,6 +32,7 @@ volatile bool connected = false, advertiseAgain = false;
 constexpr uint8_t cameraClockPin = 15;  // XCLK on the ESP32-S3-EYE pin map.
 constexpr uint32_t cameraRestMs = 1000;
 bool cameraReady = false, cameraFault = false;
+bool ov5640 = false;
 uint32_t cameraStoppedMs = 0;
 
 // HID report 1 contains three button bits, five padding bits and two signed
@@ -127,7 +128,7 @@ bool startCamera() {
   camera_config_t c = {};
   c.ledc_channel = LEDC_CHANNEL_0;
   c.ledc_timer = LEDC_TIMER_0;
-  // CAMERA_MODEL_ESP32S3_EYE pinout. OV2640 Y2 through Y9 map to D0 through D7.
+  // CAMERA_MODEL_ESP32S3_EYE pinout. Camera Y2 through Y9 map to D0 through D7.
   c.pin_pwdn = -1;
   c.pin_reset = -1;
   c.pin_xclk = cameraClockPin;
@@ -147,12 +148,32 @@ bool startCamera() {
   // another capture while the PC is receiving the current JPEG.
   c.fb_count = 1;
   c.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
-  return esp_camera_init(&c) == ESP_OK;
+  if (esp_camera_init(&c) != ESP_OK) return false;
+  sensor_t* sensor = esp_camera_sensor_get();
+  if (!sensor) return false;
+  ov5640 = sensor->id.PID == OV5640_PID;
+  return true;
+}
+
+// The driver probes the fitted module. Only the OV5640 uses this register
+// here. Change just SYSTEM_CTRL0 bit 6 (software sleep), never bit 7 (reset).
+// SCCB needs the camera clock running on both sides of the sleep interval.
+bool setCameraSleep(bool asleep) {
+  if (!ov5640) return true;
+  sensor_t* sensor = esp_camera_sensor_get();
+  if (!sensor || !sensor->set_reg ||
+      sensor->set_reg(sensor, 0x3008, 0x40, asleep ? 0x40 : 0) != 0) {
+    cameraFault = true;  // Keep the clock low and reject further captures.
+    return false;
+  }
+  if (!asleep) delay(10);
+  return true;
 }
 
 // On this S3 the LCD_CAM peripheral supplies XCLK even with no USB reader.
 // Detach it from the sensor and hold the pin low. There is no PWDN pin.
 void stopCameraClock() {
+  if (cameraReady && !cameraFault) setCameraSleep(true);
   pinMatrixOutDetach(cameraClockPin, false, false);
   pinMode(cameraClockPin, OUTPUT);
   digitalWrite(cameraClockPin, LOW);
@@ -188,6 +209,10 @@ bool wakeCamera() {
     if (!usbPresent()) return false;
     pinMatrixOutAttach(cameraClockPin, CAM_CLK_IDX, false, false);
     delay(10);
+    if (!setCameraSleep(false)) {
+      stopCameraClock();
+      return false;
+    }
   }
   return true;
 }
@@ -226,7 +251,7 @@ bool reply(const char* line) {
 }
 
 // A queued buffer can still hold an old frame even when its width/height
-// metadata already reflects the new sensor mode. Read the OV2640 JPEG's SOF.
+// metadata already reflects the new sensor mode. Read the actual JPEG's SOF.
 bool matchesPhoto(const camera_fb_t* frame, bool preview) {
   const uint8_t* data = frame->buf;
   const size_t len = frame->len;
@@ -255,7 +280,7 @@ void sendPhoto(bool preview) {
   if (!usbPresent()) return;
   const bool coldStart = !cameraReady;
   if (!wakeCamera()) {
-    reply("ERR Check OV2640 ribbon and PSRAM\n");
+    reply("ERR Camera unavailable. Disconnect and check the module and PSRAM.\n");
     return;
   }
   static framesize_t activeSize = FRAMESIZE_XGA;
@@ -281,6 +306,11 @@ void sendPhoto(bool preview) {
     if (!frame) break;
     if (attempt >= discard && matchesPhoto(frame, preview)) {
       stopCameraClock();
+      if (cameraFault) {
+        esp_camera_fb_return(frame);
+        reply("ERR Camera sleep failed. Disconnect the board.\n");
+        return;
+      }
       char header[24];
       snprintf(header, sizeof(header), "JPEG %u\n", (unsigned)frame->len);
       // Never append an error message to an interrupted binary reply.

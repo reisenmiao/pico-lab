@@ -1,5 +1,5 @@
 import { ESPLoader, Transport, ESPRESSIF_VID } from './vendor/esptool-js-0.7.1.js';
-import { isNativePort } from './serial.js?v=s3-swipe-1';
+import { isNativePort } from './serial.js?v=s3-only-1';
 
 function usbDisconnected() {
   return new Error('USB Serial/JTAG disconnected. Wait for the port to return, then reconnect and retry Upload.');
@@ -26,8 +26,13 @@ const startupImages = [
 ];
 const bundledApp = {
   file: 's3/camera-mouse.bin', address: 0x10000,
-  sha256: '1f63e7d7802a47451a01b53da5a010a3750937f3cb5dd3905aa35e05bf0efc01',
-  md5: '320d45f6a27fc7b59050c787377cf5fc'
+  sha256: '6f50e63653010a4987d6c6ddb8728480aa5ab55228bf674af302ea63eb8136c2',
+  md5: '504da32da8a39449d7a5a0dfb5218301'
+};
+const cameraApp = {
+  file: 's3/camera-only.bin', address: 0x10000,
+  sha256: '72b666f1f2fb076efd8978c05d1971255919e100b16f0656bd641e8df3763c70',
+  md5: 'c3c6809aaf615c6dd77a4dfe4e159bbc'
 };
 const appPartitionSize = 3 * 1024 * 1024;
 
@@ -75,19 +80,22 @@ async function loadImage({ file, address, sha256, md5, data }) {
   return { file, address, md5, data };
 }
 
-async function loadFirmware(progress, app) {
+async function loadFirmware(progress, app, program) {
+  if (program !== 'camera' && program !== 'iphone') throw new Error('Unknown ESP32-S3 program.');
   progress(0, 'Checking the Chapter 18 firmware for ESP32-S3-CAM N16R8…');
-  const application = app === undefined ? bundledApp : compiledImage(app);
+  const bundled = program === 'camera' ? cameraApp : bundledApp;
+  const application = app === undefined ? bundled : compiledImage(app);
   return Promise.all([...startupImages, application].map(loadImage));
 }
 
 /** Check all four images without selecting or opening a serial port.
  * @param {(percent: number, detail: string) => void} [progress]
  * @param {CompiledApp} [app] Optional replacement application from the local compiler.
+ * @param {'iphone'|'camera'} [program] Bundled application to check.
  * @returns {Promise<void>}
  */
-export async function verifyFirmware(progress = () => {}, app) {
-  await loadFirmware(progress, app);
+export async function verifyFirmware(progress = () => {}, app, program = 'iphone') {
+  await loadFirmware(progress, app, program);
   progress(100, 'All four ESP32-S3 firmware files passed SHA-256 checks.');
 }
 
@@ -217,8 +225,9 @@ async function prepareNative(loader) {
  * @param {(percent: number, detail: string) => void} [progress]
  * @param {'s3'} [board] Reject stale clients targeting a different board.
  * @param {CompiledApp} [app] Optional replacement application from the local compiler.
+ * @param {'iphone'|'camera'} [program] Bundled application to install.
  */
-export async function flash(port, progress = () => {}, board = 's3', app) {
+export async function flash(port, progress = () => {}, board = 's3', app, program = 'iphone') {
   if (board !== 's3') throw new Error('Chapter 18 supports only the ESP32-S3-CAM N16R8.');
   if (port.readable || port.writable) throw new Error('Close the serial connection before uploading.');
   const info = port.getInfo();
@@ -227,7 +236,7 @@ export async function flash(port, progress = () => {}, board = 's3', app) {
     throw new Error('Select ESP32-S3 USB Serial/JTAG (303a:1001) or use the TTL port to upload.');
   }
   const transport = new CameraTransport(port);
-  const images = await loadFirmware(progress, app);
+  const images = await loadFirmware(progress, app, program);
   const total = images.reduce((sum, { data }) => sum + data.length, 0);
   const loader = new ESPLoader({
     transport, baudrate: transport.native ? 115200 : 460800, serialOptions: { bufferSize: 65536 },

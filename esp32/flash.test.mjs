@@ -22,6 +22,20 @@ function localFiles(t, corrupt) {
   return requests;
 }
 
+test('Camera only verifies its own image with the same three startup regions', async t => {
+  const requests = localFiles(t);
+  await verifyFirmware(undefined, undefined, 'camera');
+  const expected = [...files.slice(0, 3), 'camera-only.bin'].map(f => asset(f).pathname);
+  assert.deepEqual(requests.sort(), expected.sort());
+});
+
+test('a corrupt Camera only image cannot be uploaded or replaced by the phone program', async t => {
+  localFiles(t, 'camera-only.bin');
+  const port = new FakePort(true);
+  await assert.rejects(flash(port, undefined, 's3', undefined, 'camera'), /integrity check failed for s3\/camera-only.bin/);
+  assert.equal(port.opened.length, 0);
+});
+
 function localBuild(data) {
   return {
     app: data.toString('base64'),

@@ -1,13 +1,28 @@
 # Chapter 18 firmware for ESP32-S3-CAM N16R8
 
-Chapter 18 supports only the **ESP32-S3-CAM N16R8** with an OV2640 camera
-and ESP32-S3-EYE camera wiring. Check the module marking and pinout before
+Chapter 18 targets the **diymore ESP32-S3-CAM N16R8** with an **OV5640**
+on ESP32-S3-EYE camera wiring. Check the module marking and pinout before
 uploading. The bootloader cannot identify the camera wiring. Connect the
 **left OTG socket below RST** with a single USB-C data cable, with the
 lens facing you and both ports at the bottom. Leave the right TTL port empty.
 The S3 uses [USB Serial/JTAG](https://docs.espressif.com/projects/esp-idf/en/v4.4.7/esp32s3/api-guides/usb-serial-jtag-console.html)
 in device mode for flashing and the camera protocol. The same cable powers
-the board. Mouse and keyboard reports go directly to the iPhone over BLE.
+the board. If the camera or board overheats, stop using it. Have it inspected
+or replaced before reconnecting it, even for an upload.
+
+## Select the program
+
+* [Camera only](https://reisenmiao.github.io/pico-lab/?project=18&program=camera&sheet=controller,code)
+  sends JPEGs over native USB Serial/JTAG. It has no BLE, Wi-Fi, phone controls
+  or AI client. It works with the course controller in Chrome or Edge. It
+  does not enumerate as a UVC webcam. **Save JPEG** downloads the full image
+  at its native resolution with the selected rotation.
+* [iPhone controls](https://reisenmiao.github.io/pico-lab/?project=18&program=iphone&sheet=controller,code)
+  uses the camera and sends mouse and keyboard reports to the iPhone over BLE.
+
+Changing the selection adjusts the sheets and the upload target. Only
+confirming an upload on **Code** replaces the board's program. Live video
+stays paused on connection, on reload and when switching programs.
 
 ## Reconnect on refresh
 
@@ -31,12 +46,12 @@ interruptions within 15 seconds leave USB disconnected.
 and the final result on **Code**. Other sheets stay open. You can cancel
 before the write begins. The log stays available until dismissed.
 
-`verifyFirmware(progress)` checks the SHA-256 digest of each of the four
+`verifyFirmware(progress, undefined, 'camera')` checks the SHA-256 digest of each of the four
 bundled files in `firmware/s3/` without accessing a serial port.
-`flash(port, progress)` checks the same files before opening the selected,
+`flash(port, progress, 's3', undefined, 'camera')` checks the same files before opening the selected,
 closed Web Serial port. It releases the port after the transfer so the
 controller can reconnect on that port. Both functions report progress
-through an optional `(percent, detail)` callback.
+through an optional `(percent, detail)` callback. The default program is `'iphone'`.
 
 For an edited sketch, pass the local compiler's response to
 `verifyFirmware(progress, app)` and `flash(port, progress, 's3', app)`.
@@ -97,7 +112,7 @@ that only one component handles the binary stream.
 
 | Command | Reply or action |
 | --- | --- |
-| `HELLO` | `CAM18 1 READY` or `CAM18 1 WAIT` for the mouse |
+| `HELLO` | `CAM18 1 CAMERA` for Camera only, or `CAM18 1 READY` or `CAM18 1 WAIT` for iPhone controls |
 | `KBD` | `KBD READY` or `KBD WAIT` for the keyboard |
 | `FRAME` | One 320 × 240 preview |
 | `SHOT` | One 1024 × 768 photo |
@@ -112,7 +127,9 @@ pressing, the sketch attempts to release the button even on interruption.
 The iPhone decides whether to accept the gesture. Enter any passcode
 directly on the phone.
 
-Each image reply starts with `JPEG n` followed by LF and exactly `n` binary
+Camera only accepts just `HELLO`, `FRAME` and `SHOT`. Each image reply starts
+with `JPEG n` (or `JPEG n OV5640` when Camera only detects that sensor)
+followed by LF and exactly `n` binary
 bytes. There is no trailing newline. The [camera driver](https://github.com/espressif/esp32-camera#readme)
 uses one JPEG buffer in PSRAM. After the first start, a size change or a
 still request, the firmware discards two frames and checks the JPEG size.
@@ -123,7 +140,11 @@ captures. The browser also waits a second after each preview, including
 skipped frames, pauses and previews during typing. Live video runs at
 up to 1 fps. Capture and USB transfer time can reduce that rate.
 
-The OV2640 still receives power with XCLK low. This board has no camera
+Both programs check the driver's sensor ID on the first image request.
+For the OV5640, they set [bit 6 of register 0x3008](https://github.com/espressif/esp32-camera/blob/master/sensors/private_include/ov5640_regs.h)
+to request software sleep before stopping XCLK and clear it after restoring XCLK.
+If the register operation fails, further captures are blocked until restart.
+The sensor still receives power with XCLK low. This board has no camera
 power-down pin in the selected wiring. There is no sensor temperature
 reading or thermal shutdown in the sketch. If the camera or board gets
 unusually hot, disconnect power if safe and stop using the hardware.
@@ -145,9 +166,12 @@ Avoid automatically resending a key after an error.
 ## Rebuild the bundled firmware
 
 Use Espressif's [Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/tree/2.0.17).
+For [Camera only](../assets/arduino/esp32/Project_18_S3_Camera_Only.ino), use
+`Project_18_S3_Camera_Only` for the sketch folder and the final argument below.
+For iPhone controls, use the following build.
 Place the [source sketch](../assets/arduino/esp32/Project_18_S3_Camera_Mouse.ino)
 in a directory named `Project_18_S3_Camera_Mouse`. Its SHA-256 digest is
-`1d68b26ad4439a8d923a087fb0f7bb512c487390e5e758939ff5262a17db1ad0`.
+`42b9a7578dbebbb5b3c527a6f56b8fdd8f4d654560618e9e076264dc11662bcf`.
 Select ESP32S3 Dev Module, 16 MB flash, QIO at 80 MHz, OPI PSRAM and the
 16 MB partition scheme with a 3 MB application and 9.9 MB FATFS.
 Select Hardware CDC and JTAG, enable USB CDC On Boot and use the
@@ -162,8 +186,11 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM
 The bundled build used a staging sketch named `sketch.ino` and GCC's
 `-ffile-prefix-map` for C and C++ to omit local build paths. Timestamps
 and build paths can change the binary digest between builds.
-The bundled `camera-mouse.bin` contains 965,312 bytes with SHA-256
-`1f63e7d7802a47451a01b53da5a010a3750937f3cb5dd3905aa35e05bf0efc01`.
+The bundled `camera-mouse.bin` contains 965,616 bytes with SHA-256
+`6f50e63653010a4987d6c6ddb8728480aa5ab55228bf674af302ea63eb8136c2`.
+
+The bundled `camera-only.bin` contains 320,480 bytes with SHA-256
+`72b666f1f2fb076efd8978c05d1971255919e100b16f0656bd641e8df3763c70`.
 
 Copy the following files into `firmware/s3/`.
 
@@ -172,7 +199,7 @@ Copy the following files into `firmware/s3/`.
 | 0x0000 | bootloader.bin | `out-s3/*.ino.bootloader.bin` |
 | 0x8000 | partitions.bin | `out-s3/*.ino.partitions.bin` |
 | 0xe000 | boot_app0.bin | Arduino-ESP32 `tools/partitions/boot_app0.bin` |
-| 0x10000 | camera-mouse.bin | `out-s3/*.ino.bin` |
+| 0x10000 | camera-only.bin or camera-mouse.bin | `out-s3/*.ino.bin` from the selected build |
 
 Keep the four files separate. After rebuilding, update the SHA-256
 and MD5 values for each changed file in `flash.js` and the source digest

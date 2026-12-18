@@ -4,13 +4,13 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
 <link rel="stylesheet" href="pico-course.css?v=s3-otg-1">
-<link rel="stylesheet" href="esp32/controller.css?v=s3-swipe-1">
-<script type="module" src="esp32/controller.js?v=s3-swipe-1"></script>
-<script defer src="pico-catalog.js?v=s3-swipe-1"></script>
+<link rel="stylesheet" href="esp32/controller.css?v=s3-only-1">
+<script type="module" src="esp32/controller.js?v=s3-only-1"></script>
+<script defer src="pico-catalog.js?v=s3-only-1"></script>
 <script defer src="pico-period.js?v=period-clock-5"></script>
 <script defer src="sim-lcd.js?v=course-layout-3"></script>
 <script defer src="pico-simulator.js?v=period-clock-5"></script>
-<script defer src="pico-course.js?v=s3-swipe-1"></script>
+<script defer src="pico-course.js?v=s3-only-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -38,6 +38,10 @@
   <div class="lesson-heading">
     <small id="kicker"></small>
     <h1 id="title"></h1>
+    <div id="esp-program" data-program="iphone" role="group" aria-label="ESP32-S3 program" hidden>
+      <button type="button" id="esp-iphone-mode" aria-pressed="true">iPhone controls</button>
+      <button type="button" id="esp-camera-only" aria-pressed="false">Camera only</button>
+    </div>
     <div id="timer-wiring" hidden>
       <div class="wiring-switch">
         <span id="wiring-label">Wiring</span>
@@ -295,7 +299,7 @@
     <div class="viewer-paper esp-paper">
       <div id="esp-panel">
         <header class="esp-title">
-          <div><small>Project 18 / ESP32-S3 N16R8</small><h2>ESP32-S3 Controller</h2></div>
+          <div><small>Project 18 / ESP32-S3 N16R8</small><h2 id="esp-heading">ESP32-S3 Controller</h2></div>
           <div class="esp-devices">
             <span id="esp-usb">USB offline</span>
             <span id="esp-ble">iPhone offline</span>
@@ -306,7 +310,7 @@
         <div class="esp-workspace">
           <div class="esp-camera">
             <div class="esp-frame">
-              <img id="esp-photo" src="assets/circuits/ESP32-S3-USB.png?v=s3-otg-1" loading="lazy" alt="ESP32-S3-CAM with lens facing you. Connect the left OTG USB-C port below RST to your computer. Leave the right TTL port empty." hidden>
+              <img id="esp-photo" src="assets/circuits/ESP32-S3-USB.png?v=s3-only-1" loading="lazy" alt="ESP32-S3-CAM with lens facing you. Connect the left OTG USB-C port below RST to your computer. Leave the right TTL port empty." hidden>
               <div id="esp-empty">
                 <svg viewBox="0 0 112 106" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none" aria-hidden="true">
                   <path d="M5 22V6h16M91 6h16v16M5 84v16h16M91 100h16V84" opacity=".55"/>
@@ -314,7 +318,7 @@
                   <circle cx="56" cy="56" r="13"/><path d="M50 56a6 6 0 0 1 6-6M77 45h2" stroke="var(--lime)"/>
                 </svg>
                 <strong>Camera preview</strong>
-                <span id="esp-hint">Aim the OV2640 at the phone.</span>
+                <span id="esp-hint">Choose Live video or Capture.</span>
               </div>
               <span id="esp-live-status" hidden></span>
               <span id="esp-sharpness" hidden></span>
@@ -328,7 +332,22 @@
               <button type="button" id="esp-reset" disabled>Full frame</button>
             </div>
           </div>
-          <div class="esp-options">
+          <div class="esp-camera-footer" id="esp-camera-footer" hidden>
+            <div class="esp-shot-row">
+              <div><small>Current image</small><strong id="esp-size">No image yet</strong></div>
+              <button type="button" id="esp-save" disabled>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save JPEG
+              </button>
+            </div>
+            <p>Live video shows up to 1 fps at 320 &times; 240. Capture pauses video and takes a 1024 &times; 768 photo.</p>
+            <details>
+              <summary>Camera setup</summary>
+              <p>Use one USB-C data cable in the left OTG port below RST. Choose <b>Connect ESP32</b> and select Espressif USB JTAG/serial. Choose <b>Upload</b> to install Camera only. Confirm on the Code sheet.</p>
+              <p>After capture, OV5640 appears beside the image size if the driver identifies that sensor. Rotate turns the image by 90 degrees. Focus magnifies the centre for a sharpness check. Save JPEG keeps the rotation and saves the full image locally.</p>
+              <p>The sensor still receives power while paused. If it gets unusually hot, disconnect power if safe and have the board inspected or replaced.</p>
+            </details>
+          </div>
+          <div class="esp-options" id="esp-phone-options">
             <div class="esp-heading esp-inputs">
               <div role="group" aria-label="iPhone controls">
                 <button type="button" id="esp-mouse" aria-pressed="true" aria-controls="esp-pointer esp-aim">
@@ -399,7 +418,7 @@
             </div>
             <details id="esp-ai">
               <summary>Find a target with AI</summary>
-              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-swipe-1" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
+              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-only-1" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
               <input id="esp-pair" type="password" maxlength="16" placeholder="Session code" aria-label="Vision session code" autocomplete="off" spellcheck="false">
               <input id="esp-label" type="text" maxlength="240" aria-label="Describe the target" placeholder="The gold Star button" autocomplete="off">
               <button type="button" id="esp-find" disabled>Review photo</button>

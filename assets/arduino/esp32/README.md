@@ -1,14 +1,22 @@
-# Pico Lab 18 · ESP32-S3-CAM iPhone mouse and keyboard
+# Pico Lab 18 · ESP32-S3-CAM with OV5640
 
-Use the OV2640 to photograph your own iPhone screen. Choose a target in the photo or ask a vision model for a suggestion. The browser can upload the firmware, control the iPhone pointer and type in the selected text field. You can also practise offline with the desktop app.
+Choose a program next to the Chapter 18 title. **Camera only** takes photos over USB. **iPhone controls** adds a Bluetooth mouse and keyboard, practice targets and optional AI assistance. Switching tabs changes the selected sketch. Confirming an upload replaces the program on the board.
 
 [Course chapter](https://reisenmiao.github.io/pico-lab/?project=18) · [Practice targets for iPhone](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice)
 
 If the camera or board becomes unusually hot, unplug it if safe and stop using it. Have it inspected or replaced before reconnecting. Never power a suspect board to try a firmware update.
 
-## Start in your browser
+## Camera only
 
-1. Face the lens of your **ESP32-S3-CAM N16R8** toward you, with both ports at the bottom. Plug a single USB-C data cable into **OTG on the left, below RST**. Leave TTL empty. See `ESP32-S3-USB.png` or the [Circuit sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=circuit). The sketch assumes [this dual-USB board's camera wiring](https://www.phippselectronics.com/support/esp32-s3-cam-ov2640-2mp-wifi-camera-development-board-users-guide/?seq_no=2).
+Open [Camera only](https://reisenmiao.github.io/pico-lab/?project=18&program=camera&sheet=controller,code) in desktop Chrome or Edge. On a working diymore ESP32-S3-CAM N16R8, use one USB-C data cable in the left **OTG** port below RST. Choose **Connect ESP32**, select **Espressif USB JTAG/serial**, then choose **Upload** and confirm **Camera only** on the Code sheet. For Arduino IDE, open `Project_18_S3_Camera_Only/Project_18_S3_Camera_Only.ino`.
+
+The camera waits for a request. **Live video** previews 320 × 240 at up to 1 fps. **Capture** pauses the preview and takes a 1024 × 768 still. If the driver detects an OV5640, its name appears beside the image size. **Rotate** and **Save JPEG** work locally. This program uses the course USB controller and has no Bluetooth, Wi-Fi or API dependency.
+
+Both sketches request software sleep on a detected OV5640 and stop its clock for at least one second between images. The module still receives power. This cannot protect against a hardware fault.
+
+## iPhone controls
+
+1. Face the lens of your **ESP32-S3-CAM N16R8** toward you, with both ports at the bottom. Plug a single USB-C data cable into **OTG on the left, below RST**. Leave TTL empty. See `ESP32-S3-USB.png` or the [Circuit sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=circuit). These sketches use the ESP32-S3-EYE camera pin assignment.
 2. Close Serial Monitor and any other app using the port. Open [Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller) on desktop Chrome or Edge. Choose **Connect ESP32** and select **Espressif USB JTAG/serial**. If the port is missing, hold BOOT, tap RST and release BOOT. Connect again.
 3. Back up any existing work on the board. Choose **Upload** and confirm on **Code**. Watch the progress and verification log there. Other sheets stay open. The browser writes and verifies the bundled Chapter 18 firmware, including the bootloader, partition table and application. Keep OTG connected through reset. If prompted, use **Connect ESP32** again. Once you see **OTG ready**, try **Live video**.
 4. If asked to enter upload mode, hold BOOT (IO0), tap RST and release BOOT. After verification, press RST with BOOT released if needed and reconnect. If OTG upload fails, use the right TTL socket for the upload, then move the same cable back to OTG after verification.
@@ -20,7 +28,7 @@ If the camera or board becomes unusually hot, unplug it if safe and stop using i
 
 Remove any protective film. In **Live video**, choose **Focus** for a 2x magnified centre view. This is a local visual aid. It compares contrast around edges in the middle of the image. Keep the same small text in the centre and the lighting steady. Move the camera closer or farther away to find the clearest position. A higher score usually means sharper edges. Compare with **Best** only while viewing the same scene. Confirm with **Capture**.
 
-The standard OV2640 has no software focus control here. If the lens barrel turns freely, adjust it gently in small steps. Leave a stiff or glued lens alone. See the [ESP32-S3-CAM board guide](https://www.phippselectronics.com/support/esp32-s3-cam-ov2640-2mp-wifi-camera-development-board-users-guide/?seq_no=2). Tap **Focus** again to exit. If the camera moved, reset the crop with **Full frame** and measure again.
+**Focus** magnifies the image and measures sharpness. It does not drive the lens. Tap **Focus** again to exit. If the camera moved while using iPhone controls, reset the crop with **Full frame** and measure again.
 
 ## Use the iPhone keyboard
 

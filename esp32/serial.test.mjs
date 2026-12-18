@@ -32,6 +32,22 @@ function setup(t, respond) {
   return { board, port, commands, log };
 }
 
+test('Camera only reports OV5640 after capture and blocks mouse dispatch', async t => {
+  const {board, commands} = setup(t, (command, send) => {
+    if (command === 'HELLO\n') return send('CAM18 1 CAMERA\n');
+    assert.ok(command === 'FRAME\n' || command === 'SHOT\n');
+    send('JPEG 100 OV5640\n', new Uint8Array([255,216]), new Uint8Array(96), new Uint8Array([255,217]));
+  });
+  assert.equal(await board.open(), 'CAMERA');
+  assert.equal(board.sensorModel, '');
+  assert.equal((await board.preview()).size, 100);
+  assert.equal(board.sensorModel, 'OV5640');
+  assert.equal(await board.pollStatus(), 'CAMERA');
+  assert.equal((await board.snapshot()).size, 100);
+  await assert.rejects(board.click(), /Pair/);
+  assert.deepEqual(commands.map(s => s.trim()), ['HELLO','FRAME','HELLO','SHOT','HELLO']);
+});
+
 test('native S3 OTG carries preview, mouse and keyboard on the same connection', async t => {
   const {board, port, commands} = setup(t, (command, send) => {
     if (command === 'HELLO\n') return send(ready);

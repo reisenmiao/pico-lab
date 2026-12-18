@@ -1,8 +1,8 @@
-// Project_18_S3_Camera_Mouse.ino sends ASCII lines except for the exact number
+// Both Chapter 18 sketches send ASCII lines except for the exact number
 // of raw bytes following a JPEG header. The caller owns the port chooser.
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
-const hello = /^CAM18 1 (READY|WAIT)$/;
+const hello = /^CAM18 1 (READY|WAIT|CAMERA)$/;
 export const BAUD_RATE = 460800;
 
 // The S3's built-in USB Serial/JTAG interface is wired to the OTG socket.
@@ -30,6 +30,7 @@ async function within(operation, ms) {
 }
 
 export class CameraSerial {
+  sensorModel = '';
   #port;
   #opening;
   #closing;
@@ -263,7 +264,10 @@ export class CameraSerial {
   }
 
   async #photo(header, preview) {
-    const size = Number(/^JPEG ([0-9]{1,6})$/.exec(header)?.[1]);
+    // Camera only reports the driver's sensor ID after the first real capture.
+    // A USB connection alone cannot identify the module on the ribbon.
+    const fields = /^JPEG ([0-9]{1,6})(?: (OV5640))?$/.exec(header);
+    const size = Number(fields?.[1]);
     if (!(size >= 100 && size <= 600000)) throw reconnect('Invalid image header. USB session closed.');
     const bytes = new Uint8Array(size);
     // Keep the full TTL budget for large stills, but notice a stalled OTG
@@ -283,6 +287,7 @@ export class CameraSerial {
       if (preview) throw Object.assign(new BoardError('Damaged preview image.'), {frameError:true});
       throw reconnect('Damaged JPEG. USB session closed.');
     }
+    this.sensorModel = fields[2] || '';
     return new Blob([bytes], { type: 'image/jpeg' });
   }
 
