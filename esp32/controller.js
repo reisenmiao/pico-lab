@@ -1,4 +1,5 @@
 import { BAUD_RATE, CameraSerial, isNativePort } from './serial.js?v=s3-otg-1';
+import { saveForReload, takeReloadSession, previouslySelectedPort } from './reconnect.js?v=s3-reload-1';
 import { Aim } from './aim.js?v=s3-otg-1';
 import { cameraCode } from './code-sheet.js?v=s3-otg-1';
 import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
@@ -149,7 +150,7 @@ async function run(work, quiet = false) {
   }
 }
 
-async function handshake(check, afterUpload = false) {
+async function handshake(check, mode = 'manual') {
   const current = board = new CameraSerial(port, codeSheet.logLine);
   let result;
   try {
@@ -160,7 +161,8 @@ async function handshake(check, afterUpload = false) {
     board = null;
     // A bootloader or a different sketch can send bytes at the wrong baud
     // and break the camera probe. Keep that closed port available to flash.
-    if (afterUpload) return disconnect(reconnectOTG);
+    if (mode === 'reload') throw error;
+    if (mode === 'upload') return disconnect(reconnectOTG);
     if (error.reconnect && port.connected !== false) {
       message('No camera response. Check the selected board and choose Upload to install Chapter 18.');
       return;
@@ -170,11 +172,12 @@ async function handshake(check, afterUpload = false) {
   check();
   state = result;
   if (!state) {
-    if (afterUpload) return disconnect(reconnectOTG);
+    if (mode === 'reload') return disconnect('No Chapter 18 reply. Choose Connect ESP32 to check your board.');
+    if (mode === 'upload') return disconnect(reconnectOTG);
     message('USB selected. Choose Upload to install the Chapter 18 firmware, or press RST and check with ↻.');
   } else {
     const tip = isNativePort(port.getInfo()) ? '' : 'TTL preview. Upload the update and move this cable to OTG for faster video. ';
-    message((afterUpload ? 'Upload complete. ' : tip) + (state === 'READY' ? ready : pair));
+    message((mode === 'upload' ? 'Upload complete. ' : tip) + (state === 'READY' ? ready : pair));
     await keyboard.poll(check);
   }
 }
@@ -183,6 +186,35 @@ function openSheet() {
   document.getElementById('sheet-focus').close();
   window.dispatchEvent(new Event('esp-open'));
 }
+
+// Wait for the course to restore the chapter and sheet layout. Never open
+// a chooser, start video or upload firmware during a reload.
+window.addEventListener('DOMContentLoaded', () => {
+  const session = takeReloadSession();
+  if (!session || !supported || !navigator.serial.getPorts || el('control').hidden || port || task) return;
+  if (session.showController && el('pane').hidden) openSheet();
+  run(async check => {
+    message('Reconnecting to ESP32…');
+    const selected = await previouslySelectedPort(navigator.serial, session.model);
+    check();
+    port = selected;
+    update();
+    // The previous document may still be releasing the USB handle.
+    for (const delay of [0, 250, 750]) {
+      if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+      check();
+      try {
+        await handshake(check, 'reload');
+        return;
+      } catch (error) {
+        check();
+        if (error.name !== 'NetworkError' || selected.connected === false) break;
+      }
+    }
+    await disconnect('Could not reconnect. Close other serial apps and choose Connect ESP32.');
+  });
+}, {once:true});
+
 connect.onclick = () => {
   if (port) { disconnect('Disconnected. The USB port is released.'); return; }
   choosePort();
@@ -282,7 +314,7 @@ function uploadProgram(app) {
       await new Promise(resolve => setTimeout(resolve, 600));
       check();
       if (port.connected === false) await disconnect(reconnectOTG);
-      else await handshake(check, true);
+      else await handshake(check, 'upload');
     } catch (error) {
       check();
       await disconnect();
@@ -526,6 +558,11 @@ navigator.serial?.addEventListener('disconnect', event => {
   if (!flashing && port && event.target === port) disconnect('USB disconnected. Reconnect the programmer to continue.');
 });
 window.addEventListener('esp-leave', () => disconnect());
-window.addEventListener('pagehide', () => { if (port || task) disconnect(); });
+window.addEventListener('pagehide', () => {
+  // READY and WAIT both identify the camera. An unconfirmed port, a stopped
+  // session or a board in the bootloader must remain a manual selection.
+  saveForReload(state && !flashing ? port : null, !el('pane').hidden);
+  if (port || task) disconnect();
+});
 message(offline());
 update();

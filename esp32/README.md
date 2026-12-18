@@ -9,6 +9,15 @@ The S3 uses [USB Serial/JTAG](https://docs.espressif.com/projects/esp-idf/en/v4.
 in device mode for flashing and the camera protocol. The same cable powers
 the board. Mouse and keyboard reports go directly to the iPhone over BLE.
 
+## Reconnect on refresh
+
+After **Connect ESP32** identifies the Chapter 18 firmware, refreshing the
+same tab reopens USB automatically. The browser must still have permission
+for exactly one attached port matching the previous USB vendor and product.
+The controller checks for a camera reply before enabling controls. Live
+video stays paused. **Disconnect**, **Stop** or leaving Chapter 18 ends
+the session. To select a different board, use **Connect ESP32** again.
+
 ## Check and upload
 
 `verifyFirmware(progress)` checks the SHA-256 digest of each of the four
