@@ -81,6 +81,17 @@ sketch, rebuild `simulator/lock.wasm` with `python simulator/build.py`
 and Zig 0.13.0 on PATH. The test checks that Original and R2 continue to
 share program logic.
 
+## Chapter 18 · ESP32-CAM iPhone mouse
+
+[Open the chapter](https://reisenmiao.github.io/pico-lab/?project=18) or
+[download the kit](assets/arduino/esp32/Project_18_Kit.zip).
+Try `py camera_mouse.py --demo` after installing the Python requirements.
+For live use, upload with Arduino IDE and ESP32 core 2.0.17. Pair the
+AI-Thinker ESP32-CAM with iPhone AssistiveTouch and open the
+[Practice sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice).
+The [desktop helper](assets/arduino/esp32/README.md) asks before sending the
+screen crop to OpenAI. Movement and clicking require separate actions.
+
 ## Checking the compiler
 
 Run `node compiler/check.mjs` with Node 24 to compile an edited sketch, check

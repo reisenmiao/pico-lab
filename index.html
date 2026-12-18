@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
-<link rel="stylesheet" href="pico-course.css?v=period-clock-5">
-<script defer src="pico-catalog.js?v=period-clock-5"></script>
+<link rel="stylesheet" href="pico-course.css?v=camera-18-1">
+<script defer src="pico-catalog.js?v=camera-18-1"></script>
 <script defer src="pico-period.js?v=period-clock-5"></script>
 <script defer src="sim-lcd.js?v=course-layout-3"></script>
 <script defer src="pico-simulator.js?v=period-clock-5"></script>
-<script defer src="pico-course.js?v=period-clock-5"></script>
+<script defer src="pico-course.js?v=camera-18-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -71,6 +71,10 @@
         <button id="show-simulator" type="button" aria-pressed="false" aria-controls="simulator-pane">Simulator</button>
         <button class="view-grip" type="button" aria-label="Move Simulator sheet" aria-controls="simulator-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
       </div>
+      <div class="lesson-view" id="practice-control" hidden>
+        <button id="show-practice" type="button" aria-pressed="false" aria-controls="practice-pane">Practice</button>
+        <button class="view-grip" type="button" aria-label="Move Practice sheet" aria-controls="practice-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
+      </div>
       <div class="lesson-view" id="sweep-control" hidden>
         <button id="show-sweep" type="button" aria-pressed="false" aria-controls="sweep-pane">SG90 sweep</button>
         <button class="view-grip" type="button" aria-label="Move SG90 sweep sheet" aria-controls="sweep-pane" title="Drag to reorder, or use the arrow keys" disabled><span aria-hidden="true"></span></button>
@@ -87,6 +91,9 @@
         <div id="sketch-tools" class="sketch-tools" role="group" aria-label="Sketch actions" hidden>
           <button type="button" id="edit-source" aria-label="Edit code" title="Edit code" aria-pressed="false" aria-controls="source-editor">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6 4 4M4 20l4.7-1 11-11a2.8 2.8 0 0 0-4-4l-11 11Z"/></svg>
+          </button>
+          <button type="button" id="export-source" title="Download current file with edits" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Download
           </button>
           <button type="button" id="compile-sketch" data-action="compile" aria-label="Compile sketch" title="Compile sketch" aria-controls="build-result">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
@@ -264,6 +271,41 @@
             <button type="button" id="sim-reset">Clear simulation</button>
           </details>
         </div>
+      </div>
+    </div>
+  </section>
+  <section class="viewer-pane" id="practice-pane" aria-label="Practice" hidden>
+    <div class="viewer-paper practice-paper">
+      <div class="practice-panel">
+        <header>
+          <small>Practice / Project 18</small>
+          <h2>Phone targets</h2>
+        </header>
+        <p>Click a shape with the iPhone pointer or tap it to test.</p>
+        <div id="practice-targets" role="group" aria-label="Phone mouse targets">
+          <button type="button" data-shape="Star">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="m24 3 6.4 13.6 14.8 2.1-10.7 10.5 2.6 15L24 37.1l-13.1 7.1 2.6-15L2.8 18.7l14.8-2.1Z"/></svg>
+            Star
+          </button>
+          <button type="button" data-shape="Moon">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M23 4a20 20 0 1 0 21 24A17 17 0 0 1 23 4Z"/></svg>
+            Moon
+          </button>
+          <button type="button" data-shape="Leaf">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M42 4c-4 5-14 4-24 8C8 16 6 25 10 34L5 40a2 2 0 1 0 3 3l5-6c8 5 20 3 25-6 5-9 5-20 4-27Z"/><path class="leaf-vein" d="M12 36c8-9 16-12 21-19"/></svg>
+            Leaf
+          </button>
+          <button type="button" data-shape="Heart">
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 43C19 38 3 28 3 17 3 5 17 1 24 12 31 1 45 5 45 17c0 11-16 21-21 26Z"/></svg>
+            Heart
+          </button>
+        </div>
+        <div class="practice-score" role="status" aria-atomic="true">
+          <div><small>Last hit</small><strong id="practice-last">—</strong></div>
+          <div><small>Total hits</small><strong id="practice-count">0</strong></div>
+          <button type="button" id="practice-reset">Reset</button>
+        </div>
+        <p class="practice-share">On your iPhone, scan the QR code on page 2 of the guide or open the <a href="https://reisenmiao.github.io/pico-lab/?project=18&amp;sheet=practice" target="_blank" rel="noopener">Practice link</a>.</p>
       </div>
     </div>
   </section>

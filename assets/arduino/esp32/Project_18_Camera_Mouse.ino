@@ -1,0 +1,225 @@
+// Pico Lab 18 | AI Thinker ESP32-CAM + OV2640 | Arduino ESP32 2.0.17
+// Select AI Thinker ESP32-CAM, enable PSRAM and leave Core Debug Level at None.
+// The USB programmer carries serial data. The iPhone sees a Bluetooth mouse.
+// Only the desktop helper talks to the vision API. No API key goes on this board.
+#include <Arduino.h>
+#include <esp_camera.h>
+#include <BLEDevice.h>
+#include <BLEHIDDevice.h>
+#include <BLE2902.h>
+#include <BLESecurity.h>
+
+const char mouseName[] = "Pico Lab Mouse";
+BLECharacteristic* mouseInput;
+BLE2902* subscription;
+volatile bool connected = false, advertiseAgain = false;
+bool cameraReady = false;
+
+// HID report 1 contains three button bits, five padding bits and two signed
+// relative axes. The BLE report reference carries the ID outside the payload.
+uint8_t mouseMap[] = {
+  0x05, 0x01, 0x09, 0x02, 0xA1, 0x01, 0x85, 0x01,  // Mouse
+  0x09, 0x01, 0xA1, 0x00,                          // Pointer
+  0x05, 0x09, 0x19, 0x01, 0x29, 0x03,              // Buttons 1 to 3
+  0x15, 0x00, 0x25, 0x01, 0x95, 0x03, 0x75, 0x01, 0x81, 0x02,
+  0x95, 0x01, 0x75, 0x05, 0x81, 0x03,              // Padding
+  0x05, 0x01, 0x09, 0x30, 0x09, 0x31,              // X and Y
+  0x15, 0x81, 0x25, 0x7F, 0x75, 0x08, 0x95, 0x02, 0x81, 0x06,
+  0xC0, 0xC0
+};
+
+class PhoneConnection : public BLEServerCallbacks {
+  void onConnect(BLEServer*) override { connected = true; }
+  void onDisconnect(BLEServer*) override {
+    connected = false;
+    subscription->setNotifications(false);
+    advertiseAgain = true;
+  }
+};
+
+// Arduino ESP32 2.0.17 calls onStatus inside notify(). This confirms that
+// the BLE stack accepted a report. Check the actual pointer on the phone.
+class ReportStatus : public BLECharacteristicCallbacks {
+public:
+  bool queued = false;
+  void onStatus(BLECharacteristic*, Status status, uint32_t) override {
+    queued = status == SUCCESS_NOTIFY;
+  }
+};
+ReportStatus delivery;
+
+void startMouse() {
+  BLEDevice::init(mouseName);
+  BLEDevice::setEncryptionLevel(ESP_BLE_SEC_ENCRYPT);
+  BLESecurity security;
+  security.setAuthenticationMode(ESP_LE_AUTH_REQ_SC_BOND);
+  security.setCapability(ESP_IO_CAP_NONE);
+  security.setInitEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
+  security.setRespEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
+
+  BLEServer* server = BLEDevice::createServer();
+  BLEHIDDevice* hid = new BLEHIDDevice(server);
+  mouseInput = hid->inputReport(1);
+  uint8_t neutral[3] = {};
+  mouseInput->setValue(neutral, sizeof(neutral));
+  mouseInput->setCallbacks(&delivery);
+  subscription = static_cast<BLE2902*>(mouseInput->getDescriptorByUUID(BLEUUID((uint16_t)0x2902)));
+  server->setCallbacks(new PhoneConnection());
+  hid->manufacturer()->setValue("Pico Lab");  // Create the optional characteristic first.
+  hid->pnp(0x01, 0xE502, 0x1200, 0x0001);
+  hid->hidInfo(0, 0x02);
+  hid->reportMap(mouseMap, sizeof(mouseMap));
+  hid->startServices();
+  hid->setBatteryLevel(100);  // USB powered
+
+  BLEAdvertisementData data;
+  data.setFlags(0x06);
+  data.setAppearance(0x03C2);  // Mouse
+  data.setCompleteServices(BLEUUID((uint16_t)0x1812));
+  data.setName(mouseName);
+  BLEDevice::getAdvertising()->setScanResponse(false);
+  BLEDevice::getAdvertising()->setAdvertisementData(data);
+  BLEDevice::startAdvertising();
+}
+
+bool startCamera() {
+  if (!psramFound()) return false;
+  camera_config_t c = {};
+  c.ledc_channel = LEDC_CHANNEL_0;
+  c.ledc_timer = LEDC_TIMER_0;
+  c.pin_pwdn = 32;
+  c.pin_reset = -1;
+  c.pin_xclk = 0;
+  c.pin_sccb_sda = 26;
+  c.pin_sccb_scl = 27;
+  c.pin_d0 = 5;  c.pin_d1 = 18; c.pin_d2 = 19; c.pin_d3 = 21;
+  c.pin_d4 = 36; c.pin_d5 = 39; c.pin_d6 = 34; c.pin_d7 = 35;
+  c.pin_vsync = 25;
+  c.pin_href = 23;
+  c.pin_pclk = 22;
+  c.xclk_freq_hz = 20000000;
+  c.pixel_format = PIXFORMAT_JPEG;
+  c.frame_size = FRAMESIZE_XGA;  // 1024 x 768
+  c.jpeg_quality = 10;
+  c.fb_location = CAMERA_FB_IN_PSRAM;
+  c.fb_count = 1;
+  c.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
+  return esp_camera_init(&c) == ESP_OK;
+}
+
+void sendPhoto() {
+  if (!cameraReady) {
+    Serial.print("ERR Check OV2640 ribbon and PSRAM\n");
+    return;
+  }
+  // With one buffer, the waiting frame can predate the SHOT command.
+  camera_fb_t* frame = esp_camera_fb_get();
+  if (frame) {
+    esp_camera_fb_return(frame);
+    frame = esp_camera_fb_get();
+  }
+  if (!frame) {
+    Serial.print("ERR Capture failed\n");
+    return;
+  }
+  Serial.printf("JPEG %u\n", (unsigned)frame->len);
+  Serial.write(frame->buf, frame->len);  // Exact byte count, no trailing newline
+  esp_camera_fb_return(frame);
+}
+
+bool mouseReady() {
+  return connected && subscription->getNotifications();
+}
+
+bool reportMouse(uint8_t buttons, int x, int y) {
+  if (!mouseReady()) return false;
+  uint8_t bytes[] = {buttons, (uint8_t)x, (uint8_t)y};
+  mouseInput->setValue(bytes, sizeof(bytes));
+  delivery.queued = false;
+  mouseInput->notify();
+  delay(20);
+  return delivery.queued && mouseReady();
+}
+
+bool moveMouse(int x, int y) {
+  while (x || y) {
+    const int dx = constrain(x, -6, 6), dy = constrain(y, -6, 6);
+    if (!reportMouse(0, dx, dy)) return false;
+    x -= dx;
+    y -= dy;
+  }
+  return mouseReady();
+}
+
+bool parseAxis(const char*& p, int& value) {
+  bool negative = *p == '-';
+  if (negative) ++p;
+  if (*p < '0' || *p > '9') return false;
+  int n = 0;
+  while (*p >= '0' && *p <= '9') {
+    n = 10 * n + (*p++ - '0');
+    if (n > 1200) return false;
+  }
+  value = negative ? -n : n;
+  return true;
+}
+
+void command(const char* line) {
+  if (!strcmp(line, "HELLO")) {
+    Serial.print(mouseReady() ? "CAM18 1 READY\n" : "CAM18 1 WAIT\n");
+    return;
+  }
+  if (!strcmp(line, "SHOT")) {
+    sendPhoto();
+    return;
+  }
+  bool ok;
+  int x, y;
+  const char* p = line + 5;
+  if (!strncmp(line, "MOVE ", 5) && parseAxis(p, x) && *p++ == ' ' && parseAxis(p, y) && !*p) {
+    ok = moveMouse(x, y);
+  } else if (!strcmp(line, "CLICK")) {
+    // A movement never clicks. The user must request each press separately.
+    bool pressed = reportMouse(1, 0, 0);
+    bool released = reportMouse(0, 0, 0);
+    if (!released && mouseReady()) released = reportMouse(0, 0, 0);
+    ok = pressed && released;
+  } else {
+    Serial.print("ERR Bad command\n");
+    return;
+  }
+  Serial.print(ok ? "OK\n" : "ERR Check mouse pairing and pointer\n");
+}
+
+void setup() {
+  Serial.begin(460800);
+  cameraReady = startCamera();
+  startMouse();
+}
+
+void loop() {
+  if (advertiseAgain) {
+    advertiseAgain = false;
+    BLEDevice::startAdvertising();
+  }
+  // Reject the whole line on overflow or binary input, including a bad prefix.
+  static char line[32];
+  static unsigned used = 0;
+  static bool invalid = false;
+  while (Serial.available()) {
+    int c = Serial.read();
+    if (c == '\n') {
+      if (used && line[used - 1] == '\r') --used;
+      line[used] = '\0';
+      if (invalid) Serial.print("ERR Bad command\n");
+      else command(line);
+      used = 0;
+      invalid = false;
+    } else if (used >= sizeof(line) - 1 || (c != '\r' && (c < 32 || c > 126))) {
+      invalid = true;
+    } else {
+      line[used++] = (char)c;
+    }
+  }
+  delay(2);
+}

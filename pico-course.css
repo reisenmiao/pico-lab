@@ -574,3 +574,98 @@ aside {min-height:0;overflow:auto;scrollbar-width:thin}
   #sim-panel p {margin:.3em 0 .5em;line-height:1.25}
   #sim-panel #sim-recovery {padding:.25em .5em}
 }
+
+/* Project 18 uses an ESP32 and a host script. Only the Pico lessons can flash UF2s. */
+.esp32-lesson :is(#detect,#reset-bootsel,#files-panel .kit-files,#files-panel .device-details) {display:none!important}
+.esp32-lesson .lesson-head {flex-wrap:wrap}
+.esp32-lesson #material {min-width:0;max-width:100%;font-size:.87rem}
+.esp32-lesson .viewer.split {
+  overflow:auto;scrollbar-width:thin;
+  grid-template-columns:repeat(var(--visible-panes),minmax(min(100%,300px),1fr));
+  grid-template-rows:minmax(425px,1fr)
+}
+.sketch-tools #export-source {display:flex;gap:.45em;align-items:center;width:auto;font-size:.88rem;font-weight:600}
+#files-panel a[download="Project_18_Kit.zip"] {
+  padding:.65rem .85rem;color:white;background:var(--ink);border-radius:7px;text-decoration:none;font-weight:600
+}
+#files-panel a[download="Project_18_Kit.zip"]:hover {color:var(--lime)}
+.viewer-paper.practice-paper {container:practice / size;grid-template-rows:minmax(0,1fr);color:var(--ink)}
+.viewer:not(.split) #practice-pane>.practice-paper {
+  inline-size:min(100cqw,720px);block-size:min(100cqh,960px);aspect-ratio:auto
+}
+.practice-panel {
+  display:flex;flex-direction:column;gap:clamp(8px,2.1cqh,18px);
+  padding:clamp(12px,4cqw,26px);overflow:auto;font-size:clamp(.83rem,3.55cqw,1rem)
+}
+.practice-panel header {padding-right:34px}
+.practice-panel small {margin:0;color:#41714d;font-size:.8em}
+.practice-panel h2 {margin:0;font-size:clamp(1.05rem,5cqw,1.45rem);line-height:1.15}
+.practice-panel p {margin:0;color:#455e58;line-height:1.38}
+.practice-share {font-size:.92em}
+.practice-share a {color:#116251;font-weight:650;text-underline-offset:.15em}
+#practice-targets {
+  flex:1 0 165px;container-type:size;display:grid;gap:clamp(8px,2.6cqw,18px);
+  grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr))
+}
+#practice-targets button {
+  position:relative;display:grid;justify-items:center;align-content:center;gap:clamp(4px,2cqh,18px);
+  padding:0;border:0;border-radius:clamp(10px,3.2cqw,20px);background:var(--target);color:white;
+  font-size:clamp(1rem,min(6cqw,7cqh),1.75rem);font-weight:700;touch-action:manipulation;user-select:none
+}
+#practice-targets [data-shape="Star"] {--target:#ffcc42;color:#332810}
+#practice-targets [data-shape="Moon"] {--target:#205bc3}
+#practice-targets [data-shape="Leaf"] {--target:#08734e}
+#practice-targets [data-shape="Heart"] {--target:#bf2840}
+#practice-targets svg {width:clamp(30px,min(25cqw,25cqh),140px);fill:currentColor}
+#practice-targets .leaf-vein {fill:none;stroke:var(--target);stroke-width:3;stroke-linecap:round}
+#practice-targets .last-hit {box-shadow:inset 0 0 0 3px var(--ink),inset 0 0 0 6px white}
+#practice-targets .last-hit::after {content:"✓";position:absolute;top:.5em;right:.7em;font-size:.8em}
+#practice-targets button:active {filter:brightness(.85)}
+.practice-score {
+  display:flex;align-items:center;gap:.9em;padding:.75em 1em;
+  color:white;background:var(--ink);border-radius:8px
+}
+.practice-score div {flex:1}
+.practice-score div+div {border-left:1px solid #547174;padding-left:.9em;color:var(--lime)}
+.practice-score small {color:#b6d2cc;margin-bottom:.15em;white-space:nowrap}
+.practice-score strong {font:600 clamp(1rem,4.35cqw,1.55rem)/1.2 Consolas,monospace}
+#practice-reset {background:#254448;color:white;border:1px solid #7d9692;padding:.45em .7em;font-size:.9em}
+#practice-reset:hover {color:var(--lime)}
+@container practice (max-height:560px) {
+  .practice-share {display:none}
+  .practice-score {gap:.6em;padding:.55em .7em}
+}
+@container practice (max-height:340px) {
+  .practice-panel {gap:6px;padding:8px}
+  .practice-panel header,.practice-panel p {display:none}
+  #practice-targets {gap:7px;flex-basis:110px}
+  #practice-targets button {display:flex;align-items:center;justify-content:center;gap:.55em}
+  .practice-score {padding:.25em .6em}
+  .practice-score div {display:flex;gap:.5em;align-items:center}
+}
+@media (max-height:480px) and (orientation:landscape) {
+  .esp32-lesson:has(#practice-pane:not([hidden])) .lesson-heading {display:none}
+  .esp32-lesson:has(#practice-pane:not([hidden])) .lesson-head {justify-content:center}
+}
+@media (max-height:360px) and (orientation:landscape) {
+  .esp32-lesson:has(#practice-pane:not([hidden])) aside label {display:none}
+  .esp32-lesson:has(#practice-pane:not([hidden])) aside select {grid-row:1}
+  .esp32-lesson .viewer {padding-block:4px}
+  .esp32-lesson .lesson-head {padding-block:3px}
+}
+@container practice (max-height:180px) {
+  #practice-targets {flex-basis:95px}
+}
+@media (max-width:800px) {
+  .esp32-lesson .viewer.split {
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:repeat(var(--visible-panes),minmax(clamp(425px,139vw,820px),1fr))
+  }
+  .esp32-lesson .lesson-materials {justify-content:flex-start}
+  .practice-share {display:none}
+}
+@media (max-width:600px) {
+  .esp32-lesson #kicker {display:none}
+  .esp32-lesson .lesson-views {gap:4px}
+  .esp32-lesson .lesson-view button[aria-pressed] {padding-inline:.38rem}
+}

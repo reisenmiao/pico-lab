@@ -13,6 +13,17 @@
   const viewButtons = exampleControl.parentElement;
   const schematicControl = get('schematic-control'), schematicPane = get('schematic-pane');
   const simulatorControl = get('simulator-control'), simulatorPane = get('simulator-pane');
+  const practiceControl = get('practice-control'), practicePane = get('practice-pane');
+  const targets = get('practice-targets');
+  let hits = 0;
+  function showHit(button) {
+    for (const shape of targets.children) shape.classList.toggle('last-hit', shape === button);
+    get('practice-last').textContent = button ? button.dataset.shape : '—';
+    hits = button ? hits + 1 : 0;
+    get('practice-count').textContent = hits;
+  }
+  for (const button of targets.children) button.onclick = () => showHit(button);
+  get('practice-reset').onclick = () => showHit(null);
   const periodControl = get('period-control'), periodPane = get('period-pane');
   const sweepControl = get('sweep-control');
   const wiringPanel = get('timer-wiring');
@@ -75,7 +86,7 @@
   sweepName.textContent = 'SG90 sweep';
   get('sketch-tools').prepend(originalName);
   get('sweep-sketch-tools').prepend(sweepName);
-  const viewControls = [exampleControl, guideControl, circuitControl, sweepControl, schematicControl, periodControl, simulatorControl];
+  const viewControls = [exampleControl, guideControl, circuitControl, sweepControl, schematicControl, periodControl, simulatorControl, practiceControl];
   const paneFor = control => get(control.firstElementChild.getAttribute('aria-controls'));
   const viewer = examplePane.parentElement;
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -155,14 +166,22 @@
     runtimePresent = present;
     updateRunningChapter();
   });
-  const layoutKey = 'pico-course:sheet-layout';
-  const openSheets = new Set([guideControl, exampleControl]);
+  // Keep the camera workspace independent of the Pico sheets and their saved order.
+  const courseLayout = 'pico-course:sheet-layout', cameraLayout = courseLayout + ':camera';
+  const cameraViews = {pdf: guideControl, circuit: circuitControl, code: exampleControl, practice: practiceControl};
+  const defaultCameraViews = () => matchMedia('(max-width:800px)').matches
+    ? [guideControl] : [guideControl, circuitControl, exampleControl];
+  let layoutKey, cameraRequest;
+  const openSheets = new Set();
   function saveLayout() {
     const sheets = [...viewButtons.children].map(control => ({ id: control.id, open: openSheets.has(control) }));
     try { localStorage.setItem(layoutKey, JSON.stringify(sheets)); } catch { /* Keep the layout for this session. */ }
   }
-  function restoreLayout() {
-    let order = [guideControl, exampleControl, circuitControl, sweepControl, schematicControl, periodControl, simulatorControl];
+  function restoreLayout(camera = false) {
+    layoutKey = camera ? cameraLayout : courseLayout;
+    let order = camera ? Object.values(cameraViews) : [guideControl, exampleControl, circuitControl];
+    openSheets.clear();
+    for (const control of camera ? defaultCameraViews() : [guideControl, exampleControl]) openSheets.add(control);
     try {
       const saved = JSON.parse(localStorage.getItem(layoutKey));
       const sheets = Array.isArray(saved) ? saved.filter(sheet => sheet?.id !== 'test-control') : [];
@@ -180,17 +199,22 @@
           sheets.every(sheet => sheet && typeof sheet.open === 'boolean' && viewControls.some(control => control.id === sheet.id)) &&
           new Set(sheets.map(sheet => sheet.id)).size === sheets.length && sheets.some(sheet => sheet.open)) {
         order = sheets.map(sheet => get(sheet.id));
-        for (const control of viewControls) if (!order.includes(control)) order.push(control);
         openSheets.clear();
         sheets.forEach((sheet, i) => { if (sheet.open) openSheets.add(order[i]); });
       }
     } catch { /* Use the default layout when storage is unavailable. */ }
+    if (camera && cameraRequest) {
+      openSheets.clear();
+      for (const control of cameraRequest) openSheets.add(control);
+      cameraRequest = undefined;
+    }
+    for (const control of viewControls) if (!order.includes(control)) order.push(control);
     viewButtons.append(...order);
     viewer.append(...order.map(paneFor));
   }
   // Figures follow each track's guide, including its setup pinout at index zero.
   const circuits = {
-    arduino: ['pinout', 'arduino-led', 'arduino-button-led', 'arduino-pwm-led', 'arduino-rgb-led', 'arduino-buzzer', 'arduino-analog-input', 'arduino-servo-potentiometer', 'arduino-light-sensor', 'arduino-thermometer', 'arduino-lcd-temperature', 'arduino-intruder-alarm', 'arduino-led-strip', 'arduino-servo-lcd', null, 'arduino-timer-lock', 'arduino-battery-power', 'arduino-gearmotor'],
+    arduino: ['pinout', 'arduino-led', 'arduino-button-led', 'arduino-pwm-led', 'arduino-rgb-led', 'arduino-buzzer', 'arduino-analog-input', 'arduino-servo-potentiometer', 'arduino-light-sensor', 'arduino-thermometer', 'arduino-lcd-temperature', 'arduino-intruder-alarm', 'arduino-led-strip', 'arduino-servo-lcd', null, 'arduino-timer-lock', 'arduino-battery-power', 'arduino-gearmotor', 'esp32-camera-mouse'],
     python: ['pinout', 'pinout', 'arduino-button-led', 'arduino-led', 'arduino-rgb-led', 'arduino-buzzer', 'arduino-analog-input', 'arduino-servo-potentiometer', 'arduino-light-sensor', 'arduino-thermometer', 'arduino-lcd-temperature', 'arduino-intruder-alarm', 'python-led-strip'],
     piper: ['pinout', 'arduino-led', 'piper-button-led', 'piper-tilt-led', 'piper-intruder-alarm', 'arduino-light-sensor', 'piper-servo', 'piper-led-strip']
   };
@@ -273,6 +297,7 @@
     }
     const figure = circuits[track.value][chapter];
     const src = wiring ? timerAsset('assets/circuits/' + wiring.circuit)
+      : figure === 'esp32-camera-mouse' ? 'assets/circuits/esp32-camera-mouse.svg'
       : figure === 'arduino-gearmotor' ? 'assets/circuits/arduino-gearmotor-breadboard.svg?v=charger'
       : figure === 'arduino-battery-power'
       ? 'assets/circuits/arduino-battery-breadboard.svg?v=voltage'
@@ -283,6 +308,8 @@
     const subject = chapter ? labels[chapter] : 'Raspberry Pi Pico pinout';
     const description = wiring
       ? `${wiring.label} breadboard with Pico USB left. B1–B4 use ${wiring.buttons}. LCD SDA uses ${wiring.sda} and SCL uses ${wiring.scl}. SG90 signal uses ${wiring.servo}.`
+      : figure === 'esp32-camera-mouse'
+      ? 'An OV2640 camera on an AI-Thinker ESP32-CAM faces the iPhone. The ESP32-CAM-MB base connects over USB to the computer. Bluetooth carries mouse input to the iPhone.'
       : figure === 'arduino-gearmotor'
       ? 'Pico H1–H20 and C1–C20. Driver F27–F33 and E27–E33, grounds on the left. GP6 to B32, GP7 to B31, 3V3 to A28, GND to J27. Link A27–A33. Motor to J32 and J31. Charger 4.5V to J55, H55 to I28 (VIN). Diode I55 to I59, band at I59; J59 to J2 (VSYS). Charger minus to J3, I3 to J27.'
       : figure === 'arduino-battery-power'
@@ -294,6 +321,8 @@
     let note = '';
     if (wiring) {
       note = 'Use the ' + wiring.label + ' firmware. Open the Pico Controller sheet to set the clock and daily unlock times over USB. While unlocked, double-tap B1 to cycle through Normal, Set time and Period. Hold B1 for 2 seconds to toggle Test. Tap B1 to select a field and B2/B3 to adjust it. B4 saves the clock or starts a lock. While locked, B2 adds time in Normal and B3 puts the LCD to sleep. Press any button to wake it. In Test, tap B4 three times to unlock early.';
+    } else if (figure === 'esp32-camera-mouse') {
+      note = 'Mount the AI-Thinker ESP32-CAM with its OV2640 camera on the ESP32-CAM-MB USB base. After you review the screen crop, the computer sends it to the OpenAI API. The board acts as a Bluetooth LE mouse through iPhone AssistiveTouch. No Pico is needed.';
     } else if (figure === 'arduino-gearmotor') {
       note = 'Double-click the wiring diagram to enlarge it. Mount the driver component-side up with its GND pair in column 27. Power the Adafruit 6092 by USB-C. Its 4.5V terminal feeds both VIN and the diode to Pico VSYS. Leave the LiPo disconnected. With the two motor tabs facing you, connect the left tab to J32 (AOUT1) and the right to J31 (AOUT2). Swapping the wires reverses rotation. Leave the shaft clear for the half-second test.';
     } else if (figure === 'arduino-battery-power') {
@@ -419,6 +448,15 @@
     const code = get('code'), editor = get('source-editor'), editButton = get('edit-source');
     const blocks = get('blocks');
     let displayedExample, chunks = [], chunk = 0;
+    const exportButton = get('export-source');
+    exportButton.onclick = () => {
+      if (displayedExample?.target !== 'esp32') return;
+      const link = document.createElement('a');
+      link.download = displayedExample.name;
+      link.href = URL.createObjectURL(new Blob([editor.value], {type:'text/plain;charset=utf-8'}));
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    };
     function controls(label, first, last) {
       get('position').textContent = label;
       get('prev').disabled = first;
@@ -597,7 +635,13 @@
       showCode();
     }
     function display(file) {
-      const sketch = track.value === 'arduino' && file ? file.file : '';
+      // Both Pico build paths require a nonempty dataset.file. The camera
+      // firmware and its Python companion are edited here and run externally.
+      const cameraFile = file?.target === 'esp32';
+      const sketch = track.value === 'arduino' && file && !cameraFile ? file.file : '';
+      exportButton.hidden = !cameraFile;
+      get('toggle-console').hidden = cameraFile;
+      if (cameraFile) exportButton.title = 'Download ' + file.name + ' with edits';
       if (activeSketch !== sketch) {
         window.dispatchEvent(new CustomEvent('pico-sketch-changed', { detail: { source: activeSketch } }));
         activeSketch = sketch;
@@ -689,9 +733,10 @@
     const showSchematic = !schematicControl.hidden && openSheets.has(schematicControl);
     const showPeriod = !periodControl.hidden && openSheets.has(periodControl);
     const showSimulator = !simulatorControl.hidden && openSheets.has(simulatorControl);
-    const hasOtherSheet = file || sweep || showCircuit || showSchematic || showPeriod || showSimulator;
+    const showPractice = !practiceControl.hidden && openSheets.has(practiceControl);
+    const hasOtherSheet = file || sweep || showCircuit || showSchematic || showPeriod || showSimulator || showPractice;
     const guideVisible = openSheets.has(guideControl) || !hasOtherSheet;
-    const visibility = [!!file, guideVisible, showCircuit, !!sweep, showSchematic, showPeriod, showSimulator];
+    const visibility = [!!file, guideVisible, showCircuit, !!sweep, showSchematic, showPeriod, showSimulator, showPractice];
     const layoutChanged = papers.some((paper, i) => paper.parentElement.hidden === visibility[i]);
     if (layoutChanged) {
       setLayers([...viewButtons.children].filter(control =>
@@ -710,6 +755,7 @@
     schematicPane.hidden = !showSchematic;
     periodPane.hidden = !showPeriod;
     simulatorPane.hidden = !showSimulator;
+    practicePane.hidden = !showPractice;
     window.picoPeriod.setSheet(showPeriod, wiring?.label);
     window.picoSimulator.setSheet(showSimulator, wiring?.label);
     if (showCircuit) showCircuitFigure();
@@ -763,7 +809,11 @@
       }
     }
     page = number;
+    const camera = track.value === 'arduino' && nextChapter === 18;
     if (newLesson || nextChapter !== chapter) {
+      if (layoutKey !== (camera ? cameraLayout : courseLayout)) restoreLayout(camera);
+      practiceControl.hidden = !camera;
+      document.body.classList.toggle('esp32-lesson', camera);
       chapter = nextChapter;
       lesson.value = String(chapter);
       for (const button of nav.children) button.setAttribute('aria-current', String(button.value === lesson.value));
@@ -792,7 +842,8 @@
       exampleGrip.setAttribute('aria-label', 'Move ' + exampleButton.textContent.toLowerCase() + ' pane');
     }
     get('downloads').replaceChildren();
-    get('files-title').textContent = wiring ? 'Course files · ' + wiring.label : 'Course files';
+    get('files-title').textContent = camera ? 'Course files · ESP32-CAM' : wiring ? 'Course files · ' + wiring.label : 'Course files';
+    if (camera) download('Project 18 kit (ZIP)', 'esp32/Project_18_Kit.zip', 'Project_18_Kit.zip');
     const supplement = wiring?.guide ?? data.guides?.[chapter];
     if (supplement) download('Open chapter guide (PDF)', supplement);
     else if (manuals[track.value]) {
@@ -809,7 +860,9 @@
         download('Perfboard build pack (ZIP)', '../circuits/Pico-Drawer-Perfboard-Build-Pack.zip', 'Pico-Drawer-Perfboard-Build-Pack.zip');
       }
     }
-    for (const f of [...chapterFiles, ...data.resources]) download(f.name, f.file, wiring ? f.file : f.name);
+    const files = camera ? chapterFiles : [...chapterFiles, ...data.resources];
+    for (const f of files) download(f.name, f.file, wiring ? f.file : f.name);
+    if (camera) download('Camera circuit (SVG)', '../circuits/esp32-camera-mouse.svg', 'esp32-camera-mouse.svg');
     for (const file of data.firmware?.[chapter] || []) {
       if (wiring && !chapterFiles.some(f => f.file.replace(/\.ino$/, '.uf2') === file)) continue;
       download(wiring ? 'Download ' + wiring.label + ' firmware (UF2)' : 'Download starter sketch (UF2)', file, file);
@@ -824,7 +877,7 @@
     data = window.picoCatalog[track.value];
     base = 'assets/' + track.value + '/';
     labels = ['Introduction & setup', ...(track.value === 'piper' ? piper : names)];
-    if (track.value === 'arduino') labels.push('Servo angle on the LCD', null, 'Timer phone lock', 'Power the Pico from a battery', 'Run a DC gearmotor');
+    if (track.value === 'arduino') labels.push('Servo angle on the LCD', null, 'Timer phone lock', 'Power the Pico from a battery', 'Run a DC gearmotor', 'ESP32-CAM iPhone mouse');
     nav.replaceChildren(); lesson.replaceChildren();
     labels.forEach((name,i) => {
       if (name === null) return;
@@ -849,7 +902,7 @@
       else openSheets.add(control);
       saveLayout();
       render();
-      if (wiring && openSheets.has(control)) {
+      if ((wiring || !practiceControl.hidden) && openSheets.has(control)) {
         paneFor(control).scrollIntoView({block: 'nearest', inline: 'nearest'});
       }
     };
@@ -959,6 +1012,11 @@
       openSheets.clear();
       openSheets.add(circuitControl);
       openSheets.add(exampleControl);
+      url.searchParams.delete('sheet');
+    } else if (project === '18') {
+      const names = (url.searchParams.get('sheet') || '').split(',');
+      cameraRequest = names.every(name => Object.hasOwn(cameraViews, name))
+        ? names.map(name => cameraViews[name]) : defaultCameraViews();
       url.searchParams.delete('sheet');
     } else if (url.searchParams.get('sheet') === 'circuit') {
       openSheets.clear();
