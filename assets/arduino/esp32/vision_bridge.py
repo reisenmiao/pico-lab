@@ -1,4 +1,4 @@
-"""Optional Pico Lab 18 vision helper. Run py vision_bridge.py in the extracted kit."""
+"""Optional Pico Lab 19 vision helper. Run py vision_bridge.py in the extracted kit."""
 import base64
 import getpass
 import io
@@ -61,14 +61,14 @@ class TargetHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def send_error(self, code, message=None, explain=None):
-        self.reply(code, {"error": "Use POST /target from Pico Lab 18."})
+        self.reply(code, {"error": "Use POST /target from Pico Lab 19."})
 
     def allowed(self):
         host, port = self.server.server_address
         origin = self.headers.get("Origin")
         if (self.headers.get_all("Host") != [f"{host}:{port}"] or origin not in ORIGINS
                 or self.headers.get_all("Origin") != [origin]):
-            self.reply(403, {"error": "Open Chapter 18 from Pico Lab."})
+            self.reply(403, {"error": "Open Chapter 19 from Pico Lab."})
             return False
         self.origin = origin
         if self.path != "/target":
@@ -118,7 +118,7 @@ class VisionBridge(ThreadingHTTPServer):
 
 
 def main():
-    print("Pico Lab 18 | Optional OpenAI target finder")
+    print("Pico Lab 19 | Optional OpenAI target finder")
     key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not key:
         with warnings.catch_warnings():
@@ -134,7 +134,7 @@ def main():
     except OSError:
         raise SystemExit("Cannot listen on 127.0.0.1:8775. Check for another running helper.")
     with bridge:
-        print("Paste only this pairing code into Pico Lab Chapter 18:", bridge.code)
+        print("Paste only this pairing code into Pico Lab Chapter 19", bridge.code)
         print("Review each crop and label before sending to OpenAI. API charges may apply.")
         print("Leave this terminal open. Press Ctrl+C to stop and invalidate the code.")
         bridge.serve_forever()

@@ -82,8 +82,8 @@ export function cameraCode({ run, stop, supported }) {
     if (uploading) return;
     clear();
     const source = editor.value;
-    const program = get('esp-program').dataset.program;
-    const sketch = window.picoCatalog.arduino.examples[18].find(item => item.program === program);
+    const {program,chapter} = get('esp-program').dataset;
+    const sketch = window.picoCatalog.arduino.examples[chapter].find(item => item.program === program);
     const original = sketch.code.replace(/\r\n?/g, '\n');
     if (!source.trim()) return report('error', 'Empty sketch. Add your ESP32-S3 code first.');
     const modified = source !== original;
@@ -100,7 +100,7 @@ export function cameraCode({ run, stop, supported }) {
     try {
       let image;
       if (local) {
-        report('busy', 'Compiling for ESP32-S3 N16R8…');
+        report('busy', 'Compiling for ESP32-S3-CAM N16R8 + OV5640…');
         const response = await fetch('/api/esp32/compile', {
           method: 'POST', headers: {'Content-Type':'application/json'},
           body: JSON.stringify({source}), signal: current.signal
@@ -113,7 +113,7 @@ export function cameraCode({ run, stop, supported }) {
       }
       if (current !== job) return;
       report('busy', 'Checking ESP32-S3 firmware…');
-      const { verifyFirmware } = await import('./flash.js?v=s3-uvc-9');
+      const { verifyFirmware } = await import('./flash.js?v=s3-screen-1');
       await verifyFirmware(undefined, image, program);
       if (current !== job || source !== editor.value) return;
       built = {source, image};
@@ -166,6 +166,7 @@ export function cameraCode({ run, stop, supported }) {
   }
   window.addEventListener('esp-code-sheet', sheetChanged);
   window.addEventListener('esp-program-change', () => {
+    lines = [];
     built = undefined;
     if (active()) clear();
   });

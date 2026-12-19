@@ -1,4 +1,4 @@
-"""Pico Lab 18 • Camera mouse for an iPhone with AssistiveTouch.
+"""Pico Lab 19 • Camera mouse for an iPhone with AssistiveTouch.
 
 Python 3.10+ with Tk. Install Pillow and pyserial. Run with --demo for an
 offline exercise. No key, phone, camera or network is used in the demo.
@@ -209,7 +209,7 @@ class Desk:
         self.pointer = self.target = self.measurement = self.scale = None
         self.turns = 0
         self.events = queue.Queue()
-        root.title("Pico Lab   /   18     Camera mouse" + ("    ·    Offline practice" if demo else ""))
+        root.title("Pico Lab   /   19     Camera mouse" + ("    ·    Offline practice" if demo else ""))
         root.geometry("1000x710")
         root.minsize(800, 640)
         root.configure(bg=SOFT)

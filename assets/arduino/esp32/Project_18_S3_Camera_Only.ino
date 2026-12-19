@@ -24,8 +24,9 @@
 #endif
 
 constexpr uint8_t cameraClockPin = 15;
-constexpr uint32_t fps = 15;
+constexpr uint32_t fps = 24;
 constexpr uint32_t frameInterval = 10000000 / fps;  // UVC units of 100 ns.
+constexpr uint32_t framePeriodUs = (1000000 + fps / 2) / fps;
 // One full-speed bulk packet per UVC payload.
 constexpr uint16_t packetSize = 64;
 // The host allocates a VGA frame. On the board we copy only compressed JPEGs.
@@ -79,7 +80,8 @@ uint16_t describeWebcam(uint8_t* dst, uint8_t* itf) {
 }
 
 bool cameraReady = false, cameraFault = false, usbStarted = false;
-uint32_t lastSentMs = 0;
+uint32_t nextFrameUs = 0;
+bool framePaced = false;
 std::atomic<uint32_t> lastGoodMs(0);
 uint8_t warmup = 0;
 
@@ -110,6 +112,7 @@ bool startCamera() {
   cameraReady = true;
   if (!sensor || sensor->id.PID != OV5640_PID) return false;
   warmup = 3;
+  framePaced = false;
   lastGoodMs = millis();
   return true;
 }
@@ -301,7 +304,7 @@ void setup() {
   if (!usbImage) return;
   // Use the Arduino TinyUSB product ID, separate from the ROM programmer.
   USB.PID(0x0002);
-  USB.firmwareVersion(0x0124);
+  USB.firmwareVersion(0x0125);
   USB.productName("Pico Lab OV5640");
   USB.manufacturerName("Pico Lab");
   // Give this composite configuration a distinct Windows device instance.
@@ -351,7 +354,10 @@ void loop() {
     cameraFault = true;
     return;
   }
-  if (!warmup && millis() - lastSentMs < 1000 / fps) return;
+  // Keep the cadence independent of capture time and the 2 ms loop delay.
+  // Unsigned elapsed time handles micros() wrapping during a stream.
+  const uint32_t nowUs = micros();
+  if (framePaced && int32_t(nowUs - nextFrameUs) < 0) return;
   camera_fb_t* frame = esp_camera_fb_get();
   if (!frame) {
     stopCamera();
@@ -369,7 +375,10 @@ void loop() {
   esp_camera_fb_return(frame);
   if (!valid) return;
   imageBytes = n;
-  lastSentMs = millis();
+  // Skip missed deadlines after a slow transfer instead of sending a burst.
+  if (!framePaced || nowUs - nextFrameUs >= framePeriodUs) nextFrameUs = nowUs;
+  nextFrameUs += framePeriodUs;
+  framePaced = true;
   queued = true;
   usbd_defer_func(sendFrame, nullptr, false);
 }

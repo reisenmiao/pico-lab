@@ -4,13 +4,13 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Raspberry Pi Pico Starter Kit | Course</title>
 <link rel="stylesheet" href="pico-course.css?v=s3-otg-1">
-<link rel="stylesheet" href="esp32/controller.css?v=s3-uvc-1">
-<script type="module" src="esp32/controller.js?v=s3-uvc-9"></script>
-<script defer src="pico-catalog.js?v=s3-uvc-9"></script>
+<link rel="stylesheet" href="esp32/controller.css?v=s3-screen-1">
+<script type="module" src="esp32/controller.js?v=s3-screen-1"></script>
+<script defer src="pico-catalog.js?v=s3-screen-1"></script>
 <script defer src="pico-period.js?v=period-clock-5"></script>
 <script defer src="sim-lcd.js?v=course-layout-3"></script>
 <script defer src="pico-simulator.js?v=period-clock-5"></script>
-<script defer src="pico-course.js?v=s3-uvc-9"></script>
+<script defer src="pico-course.js?v=s3-screen-1"></script>
 <script defer src="browser-build.js?v=lock-programs-1"></script>
 </head>
 <body>
@@ -24,7 +24,7 @@
     <button id="detect" type="button" aria-haspopup="dialog" aria-controls="pico-panel" aria-describedby="pico-state">Connect Pico</button>
     <div id="esp-actions" hidden>
       <button id="esp-connect" type="button" aria-controls="esp-pane">Connect ESP32</button>
-      <button id="esp-upload" type="button" aria-controls="build-result" title="Install the bundled ESP32-S3-CAM N16R8 firmware" disabled>
+      <button id="esp-upload" type="button" aria-controls="build-result" title="Install the bundled ESP32-S3-CAM N16R8 + OV5640 firmware" disabled>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 16V4m-6 6 6-6 6 6M4 15v5h16v-5"/></svg>Upload
       </button>
     </div>
@@ -38,10 +38,7 @@
   <div class="lesson-heading">
     <small id="kicker"></small>
     <h1 id="title"></h1>
-    <div id="esp-program" data-program="iphone" role="group" aria-label="ESP32-S3 program" hidden>
-      <button type="button" id="esp-iphone-mode" aria-pressed="true">iPhone controls</button>
-      <button type="button" id="esp-camera-only" aria-pressed="false">Camera only</button>
-    </div>
+    <div id="esp-program" data-program="camera" data-chapter="18" hidden>ESP32-S3-CAM N16R8 + OV5640</div>
     <div id="timer-wiring" hidden>
       <div class="wiring-switch">
         <span id="wiring-label">Wiring</span>
@@ -292,7 +289,7 @@
     <div class="viewer-paper esp-paper">
       <div id="esp-panel">
         <header class="esp-title">
-          <div><small>Project 18 / ESP32-S3 N16R8</small><h2 id="esp-heading">ESP32-S3 Controller</h2></div>
+          <div><small id="esp-project">Project 18 / ESP32-S3-CAM N16R8 + OV5640</small><h2 id="esp-heading">ESP32-S3 Controller</h2></div>
           <div class="esp-devices">
             <span id="esp-usb">USB offline</span>
             <span id="esp-ble">iPhone offline</span>
@@ -303,7 +300,7 @@
         <div class="esp-workspace">
           <div class="esp-camera">
             <div class="esp-frame">
-              <img id="esp-photo" src="assets/circuits/ESP32-S3-USB.png?v=s3-uvc-1" loading="lazy" alt="ESP32-S3-CAM with lens facing you. Connect the left OTG USB-C port below RST to your computer. Leave the right TTL port empty." hidden>
+              <img id="esp-photo" src="assets/circuits/ESP32-S3-USB.png?v=s3-screen-1" loading="lazy" alt="ESP32-S3-CAM N16R8 + OV5640 with lens facing you. Connect the left OTG USB-C port below RST to your computer. Leave the right TTL port empty." hidden>
               <div id="esp-empty">
                 <svg viewBox="0 0 112 106" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" fill="none" aria-hidden="true">
                   <path d="M5 22V6h16M91 6h16v16M5 84v16h16M91 100h16V84" opacity=".55"/>
@@ -313,9 +310,18 @@
                 <strong>Camera preview</strong>
                 <span id="esp-hint">Choose Live video or Capture.</span>
               </div>
-              <span id="esp-live-status" hidden></span>
               <span id="esp-sharpness" hidden></span>
               <canvas id="esp-image" width="1024" height="768" aria-label="Camera still. Drag to crop or mark a point." hidden></canvas>
+            </div>
+            <div class="esp-screen-tools" role="group" aria-label="Phone screen">
+              <button type="button" id="esp-auto" aria-controls="esp-image" aria-pressed="true" title="Detect, straighten and crop the phone display">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 6V2h4m10 0h4v4M1 14v4h4m10 0h4v-4"/><rect x="6" y="2" width="8" height="16" rx="2"/><path d="M9 15h2"/></svg>Auto crop
+              </button>
+              <button type="button" id="esp-unmirror" aria-controls="esp-image" aria-pressed="true" title="Flip the detected screen horizontally">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M10 1v18" stroke-dasharray="3 2"/><path d="M7 4v12H1zM13 4v12h6z"/></svg>Unmirror
+              </button>
+              <span id="esp-screen-state" role="status"></span>
+              <span id="esp-live-status" hidden></span>
             </div>
             <div class="esp-tools">
               <button type="button" id="esp-live" aria-pressed="false" aria-controls="esp-image" disabled>Live video</button>
@@ -332,11 +338,11 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>Save JPEG
               </button>
             </div>
-            <p id="esp-camera-format">UVC &middot; 640 &times; 480 &middot; target 15 fps. Capture freezes one frame and stops video.</p>
+            <p id="esp-camera-format">UVC &middot; 640 &times; 480 &middot; target 24 fps. Capture freezes one frame and stops video.</p>
             <details>
               <summary>Camera setup</summary>
               <p>Plug the left <b>OTG</b> port into your computer. Choose <b>Connect ESP32</b>, select USB JTAG/serial, then <b>Upload</b>. Follow progress above Terminal on the Code sheet.</p>
-              <p>After reset, choose <b>Live video</b> or <b>Capture</b> and allow camera access. Choose <b>Pico Lab OV5640</b> if prompted. Close other camera apps first. Focus magnifies the centre. Save JPEG keeps the rotation.</p>
+              <p>After reset, choose <b>Live video</b> or <b>Capture</b> and allow camera access. Choose <b>Pico Lab OV5640</b> if prompted. Close other camera apps first. Auto crop follows the lit screen and uses its notch to find the top. Use Rotate if needed. Turn off Unmirror if text appears backwards. Save JPEG keeps the corrected view.</p>
               <p>For direct video, choose <b>Connect ESP32</b>, select <b>USB Serial Device</b> and choose <b>Live video</b>. Disconnect to return to the webcam.</p>
               <p>To upload again, disconnect, hold BOOT, tap RST and release BOOT. Select the USB JTAG/serial programmer.</p>
               <p>The sensor still receives power while paused. If it gets unusually hot, disconnect power if safe and have the board inspected or replaced.</p>
@@ -413,7 +419,7 @@
             </div>
             <details id="esp-ai">
               <summary>Find a target with AI</summary>
-              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_18_Kit.zip?v=s3-uvc-9" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
+              <p>Run <code>py vision_bridge.py</code> from the <a href="assets/arduino/esp32/Project_19_Kit.zip?v=s3-screen-1" download>extracted kit</a> on this computer. Enter the session code from the terminal here. Keep the API key in the terminal.</p>
               <input id="esp-pair" type="password" maxlength="16" placeholder="Session code" aria-label="Vision session code" autocomplete="off" spellcheck="false">
               <input id="esp-label" type="text" maxlength="240" aria-label="Describe the target" placeholder="The gold Star button" autocomplete="off">
               <button type="button" id="esp-find" disabled>Review photo</button>
@@ -424,12 +430,12 @@
               <p><b>Camera power</b> The latest firmware stops the camera clock between images. The module still has power. If the camera or board gets unusually hot, unplug it safely and have it inspected or replaced before use.</p>
               <p><b>Focus</b> magnifies the centre 2&times;. Aim at small text and compare the sharpness score at different distances. Keep the text and lighting steady. If the lens ring turns freely, adjust it gently. Leave a stiff or glued lens alone. After moving the camera, choose <b>Full frame</b> and measure again.</p>
               <p><b>Keyboard</b> uses the same Bluetooth device. If pairing needs a refresh, forget Pico Lab Mouse on your iPhone and pair again. Select a text field on the phone and match its hardware keyboard layout. Choose <b>Send text</b> or press Ctrl+Enter. The key buttons send immediately.</p>
-              <p>With the camera facing you and ports at the bottom, connect the <b>ESP32-S3 N16R8</b> to your computer with one USB-C data cable in the <b>left OTG port</b> below RST. Leave the right TTL port empty.</p>
+              <p>With the camera facing you and ports at the bottom, connect the <b>ESP32-S3-CAM N16R8 + OV5640</b> to your computer with one USB-C data cable in the <b>left OTG port</b> below RST. Leave the right TTL port empty.</p>
               <p>Use desktop Edge or Chrome. Close other serial apps. Choose <b>Connect ESP32</b>, select <b>Espressif USB JTAG/serial</b>, then <b>Upload</b>. Upload replaces the current program immediately. Follow progress after the sketch on <b>Code</b>. When you see <b>OTG ready</b>, choose <b>Live video</b>. Refreshing this tab reconnects USB if one authorized port matches. Video stays paused. Choose <b>Disconnect</b> to stay offline.</p>
               <p>If the port is missing, hold BOOT, tap RST and release BOOT. Try Connect ESP32 again. For recovery you can upload through TTL, then move the same cable back to OTG after verification.</p>
               <p>On your iPhone turn on <b>Settings → Accessibility → Touch → AssistiveTouch</b>. Turn off Dwell Control. Choose <b>Devices → Bluetooth Devices → Pico Lab Mouse</b>. Check the connection with ↻.</p>
               <p><b>Swipe up</b> pauses video. On the awake Lock Screen, use the arrows to line up the pointer with the centre of the bottom bar. The button moves the pointer down and drags up once. If iOS ignores the drag, swipe on the phone. Enter the passcode there.</p>
-              <p>Try the <a href="https://reisenmiao.github.io/pico-lab/?project=18&amp;sheet=practice" target="_blank" rel="noopener">Practice targets</a> on your phone. Keep the camera parallel to the screen. In <b>Live video</b>, rotate the phone view upright, then drag from one screen corner to the opposite corner. Mark the grey pointer, choose <b>Measure</b> and mark its new position. Now each tap on the video moves the pointer and clicks once. Use <b>Mark pointer again</b> if it drifts.</p>
+              <p>Try the <a href="https://reisenmiao.github.io/pico-lab/?project=19&amp;sheet=practice" target="_blank" rel="noopener">Practice targets</a> on your phone. Keep the camera parallel to the screen. In <b>Live video</b>, enable <b>Auto crop</b> or rotate the view upright and drag across the screen manually. Mark the grey pointer, choose <b>Measure</b> and mark its new position. Now each tap on the video moves the pointer and clicks once. Use <b>Mark pointer again</b> if it drifts.</p>
               <p><b>Pause</b> or <b>Capture</b> lets you mark targets without clicking. Only the optional AI feature sends a reviewed crop to OpenAI. Live video is limited to 1 fps at 320×240. Capture takes a 1024×768 photo.</p>
             </details>
           </div>
@@ -441,7 +447,7 @@
     <div class="viewer-paper practice-paper">
       <div class="practice-panel">
         <header>
-          <small>Practice / Project 18</small>
+          <small>Practice / Project 19</small>
           <h2>Phone targets</h2>
         </header>
         <p>Click a shape with the iPhone pointer or tap it to test.</p>
@@ -468,7 +474,7 @@
           <div><small>Total hits</small><strong id="practice-count">0</strong></div>
           <button type="button" id="practice-reset">Reset</button>
         </div>
-        <p class="practice-share">On your iPhone, scan the QR code on page 2 of the guide or open the <a href="https://reisenmiao.github.io/pico-lab/?project=18&amp;sheet=practice" target="_blank" rel="noopener">Practice link</a>.</p>
+        <p class="practice-share">On your iPhone, scan the QR code on page 2 of the guide or open the <a href="https://reisenmiao.github.io/pico-lab/?project=19&amp;sheet=practice" target="_blank" rel="noopener">Practice link</a>.</p>
       </div>
     </div>
   </section>
@@ -483,7 +489,7 @@
 </div>
 </section></main>
 <dialog id="esp-dialog" aria-labelledby="esp-question" aria-describedby="esp-detail">
-  <small>Project 18 / ESP32-S3-CAM N16R8</small>
+  <small>Project 19 / ESP32-S3-CAM N16R8 + OV5640</small>
   <h2 id="esp-question"></h2>
   <img id="esp-review" alt="Crop to send to OpenAI" hidden>
   <p id="esp-detail" role="status"></p>

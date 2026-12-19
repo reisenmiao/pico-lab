@@ -1,31 +1,49 @@
-# Chapter 18 firmware for ESP32-S3-CAM N16R8
+# Pico Lab chapters 18 and 19 · ESP32-S3-CAM N16R8
 
-Chapter 18 targets the **diymore ESP32-S3-CAM N16R8** with an **OV5640**
+Both chapters target the **diymore ESP32-S3-CAM N16R8** with an **OV5640**
 on ESP32-S3-EYE camera wiring. Check the module marking and pinout before
 uploading. The bootloader cannot identify the camera wiring. Connect the
 **left OTG socket below RST** with a single USB-C data cable, with the
 lens facing you and both ports at the bottom. Leave the right TTL port empty.
+See the [board photo](../assets/circuits/ESP32-S3-USB.png) included in both kits.
 The S3 uses [USB Serial/JTAG](https://docs.espressif.com/projects/esp-idf/en/v4.4.7/esp32s3/api-guides/usb-serial-jtag-console.html)
 for flashing and the iPhone controller. Camera only uses the same socket
 for a UVC webcam and a direct USB serial video connection. The same cable powers
 the board. If the camera or board overheats, stop using it. Have it inspected
 or replaced before reconnecting it, even for an upload.
 
-## Select the program
+## Choose a chapter
 
-* [Camera only](https://reisenmiao.github.io/pico-lab/?project=18&program=camera&sheet=controller,code)
-  appears as **Pico Lab OV5640** in browser and desktop webcam apps. It uses
-  MJPEG over USB Video Class (UVC) or sends JPEGs over USB serial.
-  Both modes run without BLE, Wi-Fi, phone controls or AI.
-  **Save JPEG** saves a local 640 × 480 image with the selected rotation.
-* [iPhone controls](https://reisenmiao.github.io/pico-lab/?project=18&program=iphone&sheet=controller,code)
-  uses the camera and sends mouse and keyboard reports to the iPhone over BLE.
+| Chapter | Video | Controls | Files |
+| --- | --- | --- | --- |
+| [18 · USB camera](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller,code) | 640 × 480, target 24 fps via UVC or direct USB | Local preview, capture and JPEG download | [Guide](../assets/arduino/esp32/Camera-README.md) · [Kit](../assets/arduino/esp32/Project_18_Kit.zip) |
+| [19 · iPhone controls](https://reisenmiao.github.io/pico-lab/?project=19&sheet=controller,code) | 320 × 240, up to 1 fps via USB, plus 1024 × 768 stills | Bluetooth mouse and keyboard, practice targets and optional AI | [Guide](../assets/arduino/esp32/README.md) · [Kit](../assets/arduino/esp32/Project_19_Kit.zip) |
 
-Changing the selection adjusts the sheets and the upload target.
+Opening a chapter selects its sheets, source code and upload target.
 **Upload** replaces the board's program immediately. Live video
-stays paused on connection, on reload and when switching programs.
+stays paused on connection, on reload and when switching chapters.
 
-## Camera only
+## Phone screen detection
+
+**Auto crop** starts on in Chapter 18 and is optional in Chapter 19.
+Keep the lit screen visible against a darker background. The browser
+detects the display edges on a small sample, locates the top from the notch
+when visible and corrects perspective using the source frame. **Unmirror**
+starts on with Auto crop. Switch it off for an already readable image.
+Use **Rotate** to correct orientation. If detection fails, check lighting
+and framing or turn off **Auto crop** to see the full view.
+
+The browser handles these corrections locally. Other webcam apps still
+receive the original frames. In Chapter 18, **Save JPEG** downloads the
+corrected view at the displayed crop's pixel dimensions. In Chapter 19,
+choose the framing before measuring the pointer. Recalibrate after changing
+the view or moving the camera.
+
+## Chapter 18 · USB camera
+
+The **Pico Lab OV5640** webcam uses MJPEG over USB Video Class (UVC).
+The direct connection sends JPEGs over USB serial. Both modes run
+without BLE, Wi-Fi, phone controls or AI.
 
 Choose **Live video** to use the webcam. If Windows cannot start the
 webcam, close it in other apps and choose **Connect ESP32** in Chrome or
@@ -49,7 +67,7 @@ If USB has stopped responding, use the physical BOOT and RST buttons.
 
 The [OV5640 example](https://github.com/LK-Hour/Webcam-ESP32) supplies the
 [pin map and VGA profile](https://github.com/LK-Hour/Webcam-ESP32/blob/main/sdkconfig.defaults).
-The stream targets 15 fps. Actual rates depend on the scene, USB host and
+The stream targets 24 fps. Actual rates depend on the scene, USB host and
 camera. The OV5640 runs continuously during streaming with two JPEG buffers
 in PSRAM. A dedicated transfer buffer holds one JPEG up to 60 KiB so USB
 and capture can overlap. Invalid or oversized frames are skipped.
@@ -57,7 +75,7 @@ and capture can overlap. Invalid or oversized frames are skipped.
 The accompanying [uvc_video.c](../assets/arduino/esp32/uvc_video.c) adapts
 [TinyUSB 0.16.0](https://github.com/hathach/tinyusb/blob/0.16.0/src/class/video/video_device.c)
 under its MIT license. Camera only advertises a single UVC 1.1 mode,
-640 × 480 MJPEG at 15 fps. PROBE and COMMIT use separate 34-byte controls
+640 × 480 MJPEG at 24 fps. PROBE and COMMIT use separate 34-byte controls
 so querying the format keeps the active stream intact. The driver also
 handles 26-byte and padded 48-byte requests. Unsupported camera controls
 stall on the control endpoint. Each video payload fits into a single
@@ -81,7 +99,7 @@ freezes a native frame. A short blackout retains the last valid picture.
 After three seconds of solid black or eight seconds without frames, the
 controller releases the webcam. Check the lens and lighting, close other
 camera apps and restart Live video. The controller also releases the stream
-on Pause, hiding the sheet, switching programs, or leaving the page.
+on Pause, hiding the sheet, switching chapters or leaving the page.
 
 ## Reconnect on refresh for serial programs
 
@@ -90,7 +108,7 @@ older serial firmware, after **Connect ESP32** identifies the board, refreshing 
 same tab reopens USB automatically. The browser must still have permission
 for exactly one attached port matching the previous USB vendor and product.
 The controller checks for a camera reply before enabling controls. Live
-video stays paused. **Disconnect**, **Stop** or leaving Chapter 18 ends
+video stays paused. **Disconnect**, **Stop** or leaving the chapter ends
 the session. To select a different board, use **Connect ESP32** again.
 
 A missed background status check gets one more HELLO. An isolated bad
@@ -149,7 +167,7 @@ As a recovery option you can upload through the right TTL bridge, then move
 the same cable to OTG and reconnect. The controller still supports older
 TTL firmware at 460800 baud. Both paths verify all four flash regions.
 
-## Bluetooth mouse and keyboard
+## Chapter 19 · Bluetooth mouse and keyboard
 
 The board advertises one Bluetooth device named **Pico Lab Mouse**. Pair
 it in iPhone Bluetooth settings and enable AssistiveTouch for the pointer.
@@ -164,7 +182,10 @@ retains each pointer from `inputReport()`. Report 1 carries three mouse
 bytes. Report 2 carries eight keyboard bytes and has a one-byte LED output.
 The report references carry the IDs outside the payloads.
 
-## Serial commands for iPhone controls and earlier firmware
+### Serial commands for iPhone controls and earlier firmware
+
+The protocol identifier stays `CAM18` for compatibility with existing
+boards and clients. Select the program by its reply to `HELLO`.
 
 Open the OTG port with Web Serial. The host sets 115200 as nominal line
 coding. Hardware CDC transfers USB packets independently of that value.
@@ -233,7 +254,7 @@ Avoid automatically resending a key after an error.
 ## Rebuild the bundled firmware
 
 Use Espressif's [Arduino-ESP32 2.0.17](https://github.com/espressif/arduino-esp32/tree/2.0.17).
-For [Camera only](../assets/arduino/esp32/Project_18_S3_Camera_Only.ino), use
+For [Chapter 18](../assets/arduino/esp32/Project_18_S3_Camera_Only.ino), use
 the folder `Project_18_S3_Camera_Only` with both the sketch and `uvc_video.c`
 from the downloadable kit. Select USB-OTG (TinyUSB) and disable USB CDC On Boot.
 
@@ -241,17 +262,15 @@ from the downloadable kit. Select USB-OTG (TinyUSB) and disable USB CDC On Boot.
 arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,USBMode=default,CDCOnBoot=default,UploadMode=default,DebugLevel=none --build-path out-uvc Project_18_S3_Camera_Only
 ```
 
-For iPhone controls, use the following build.
-Place the [source sketch](../assets/arduino/esp32/Project_18_S3_Camera_Mouse.ino)
-in a directory named `Project_18_S3_Camera_Mouse`. Its SHA-256 digest is
-`42b9a7578dbebbb5b3c527a6f56b8fdd8f4d654560618e9e076264dc11662bcf`.
+For Chapter 19, place the [source sketch](../assets/arduino/esp32/Project_19_S3_Camera_Mouse.ino)
+in a directory named `Project_19_S3_Camera_Mouse`.
 Select ESP32S3 Dev Module, 16 MB flash, QIO at 80 MHz, OPI PSRAM and the
 16 MB partition scheme with a 3 MB application and 9.9 MB FATFS.
 Select Hardware CDC and JTAG, enable USB CDC On Boot and use the
 UART0 / Hardware CDC upload mode.
 
 ```sh
-arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,UploadMode=default,DebugLevel=none --build-path out-s3 Project_18_S3_Camera_Mouse
+arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM=opi,PartitionScheme=app3M_fat9M_16MB,USBMode=hwcdc,CDCOnBoot=cdc,UploadMode=default,DebugLevel=none --build-path out-s3 Project_19_S3_Camera_Mouse
 ```
 
 ### Update the bundled images
@@ -259,11 +278,7 @@ arduino-cli compile --fqbn esp32:esp32:esp32s3:FlashSize=16M,FlashMode=qio,PSRAM
 The bundled build used a staging sketch named `sketch.ino` and GCC's
 `-ffile-prefix-map` for C and C++ to omit local build paths. Timestamps
 and build paths can change the binary digest between builds.
-The bundled `camera-mouse.bin` contains 965,616 bytes with SHA-256
-`6f50e63653010a4987d6c6ddb8728480aa5ab55228bf674af302ea63eb8136c2`.
-
-The bundled `camera-only.bin` contains 347,424 bytes with SHA-256
-`be3dd9232e95c42025a43e6d439d2a2d2ddbbcfa58f9e5c916c11ee85d8027f1`.
+See [flash.js](flash.js) for the current firmware digests and offsets.
 
 Copy the following files into `firmware/s3/`.
 
@@ -272,11 +287,12 @@ Copy the following files into `firmware/s3/`.
 | 0x0000 | bootloader.bin | `out-s3/*.ino.bootloader.bin` |
 | 0x8000 | partitions.bin | `out-s3/*.ino.partitions.bin` |
 | 0xe000 | boot_app0.bin | Arduino-ESP32 `tools/partitions/boot_app0.bin` |
-| 0x10000 | camera-only.bin or camera-mouse.bin | `out-s3/*.ino.bin` from the selected build |
+| 0x10000 | camera-only.bin (Chapter 18) | `out-uvc/*.ino.bin` |
+| 0x10000 | camera-mouse.bin (Chapter 19) | `out-s3/*.ino.bin` |
 
 Keep the four files separate. After rebuilding, update the SHA-256
-and MD5 values for each changed file in `flash.js` and the source digest
-above. The browser uses SHA-256 to validate downloads and compares the
+and MD5 values for each changed file in `flash.js`. Include only the
+selected chapter's application at 0x10000. The browser uses SHA-256 to validate downloads and compares the
 ESP32-S3 stub's MD5 response against each expected image after writing.
 Run `node --test pico-course/esp32/flash.test.mjs` from the repository root
 to test bundled and locally compiled uploads with simulated ports. A physical board is

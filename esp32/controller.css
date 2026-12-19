@@ -12,13 +12,7 @@
 #esp-examples p {margin:0;color:#415c59;font-size:.9rem;line-height:1.45}
 .esp32-lesson .lesson-heading {display:flex;flex-wrap:wrap;align-items:center;gap:.24rem 1rem}
 .esp32-lesson #kicker {flex-basis:100%;margin:0}
-#esp-program {display:flex;padding:2px;gap:2px;border-radius:8px;border:1px solid #b9cdc5;background:#edf3ef}
-#esp-program button {
-  font:600 .88rem/1.35 "Segoe UI",sans-serif;border:1px solid transparent;
-  padding:.42em .86em;color:#325451;background:transparent;border-radius:6px
-}
-#esp-program button:enabled:hover {border-color:#8ba9a4}
-#esp-program button[aria-pressed=true] {color:var(--ink);background:var(--lime);border-color:#b3ca58}
+#esp-program {color:#32635f;font:600 .83rem/1.35 Consolas,monospace}
 .esp32-lesson .compact-course aside {margin-right:420px;width:min(460px,100vw - 600px);min-width:0}
 .esp32-lesson .viewer-pane>.viewer-paper:not(.practice-paper) {--sheet-ratio:calc(210 / 297)}
 .esp32-lesson #esp-pane>.esp-paper {
@@ -70,7 +64,7 @@
 }
 #esp-save svg {width:1.15em;height:1.15em}
 .esp-camera {
-  border-radius:10px;display:grid;grid-template-rows:minmax(0,1fr) auto;min-height:0;
+  border-radius:10px;display:grid;grid-template-rows:minmax(0,1fr) auto auto;min-height:0;
   padding:clamp(7px,1.6cqw,14px);background:#102e31;gap:clamp(7px,1.6cqw,14px)
 }
 .esp-frame {
@@ -85,16 +79,35 @@
 #esp-hint {font-size:.92em;max-width:34ch;text-wrap:balance}
 #esp-image {position:absolute;width:auto;height:auto;max-height:100%;max-width:100%;touch-action:none;cursor:crosshair}
 #esp-image.direct {cursor:pointer}
+#esp-image.screen-fitted {width:min(100cqw, calc(100cqh * var(--screen-aspect)));height:auto}
 #esp-image.magnified {transform:scale(2);cursor:default}
 #esp-sharpness {
   position:absolute;bottom:9px;z-index:1;pointer-events:none;
   background:#102e31ec;color:white;font:600 .85em/1.35 Consolas,monospace;
   border-radius:5px;padding:5px 9px;white-space:nowrap
 }
-#esp-live-status {position:absolute;z-index:1;top:10px;left:10px;display:flex;align-items:center;gap:7px;background:#102e31e6;color:white;font:600 .85em/1.3 Consolas,monospace;padding:5px 9px;border-radius:5px;pointer-events:none}
+#esp-live-status {display:flex;align-items:center;gap:.45em;color:white;font:600 .85em/1.3 Consolas,monospace;white-space:nowrap;margin-left:.4em}
 #esp-live-status::before {content:"";width:7px;height:7px;border-radius:50%;background:var(--lime)}
 .esp-tools button {flex:1;white-space:nowrap;min-width:0}
 #esp-panel .esp-camera button {color:#fff;border-color:#587070;background:#244346}
+.esp-screen-tools {display:flex;align-items:center;gap:.45em;min-width:0}
+#esp-panel .esp-screen-tools button {
+  display:flex;align-items:center;justify-content:center;gap:.4em;font-size:.86em;
+  padding:.42em .7em;background:transparent;white-space:nowrap
+}
+.esp-screen-tools svg {width:1.15em;height:1.15em}
+#esp-panel .esp-screen-tools button[aria-pressed=true] {border-color:#74b89d;background:#234b49;color:var(--lime)}
+#esp-panel .esp-screen-tools button:enabled:hover {border-color:var(--lime)}
+#esp-screen-state {margin-left:auto;color:#c6ddda;font-size:.85em;white-space:nowrap}
+@container controller (max-width:485px) {
+  #esp-screen-state:has(+ #esp-live-status:not([hidden])) {display:none}
+  #esp-live-status {margin-left:auto;font-size:.8em}
+}
+@container controller (max-width:380px) {
+  .esp-screen-tools svg {display:none}
+  #esp-panel .esp-screen-tools button {padding:.4em}
+  #esp-screen-state {font-size:.77em}
+}
 #esp-panel #esp-live,#esp-panel #esp-focus[aria-pressed=true] {background:var(--lime);color:var(--ink);border-color:var(--lime)}
 .esp-options {min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap) calc(1.5 * var(--gap));align-items:start}
 .esp-inputs,#esp-key-panel {grid-column:1/-1}
@@ -193,6 +206,7 @@
   .esp-mouse {gap:5px}
   #esp-panel #esp-pad button {width:clamp(23px,6.6cqw,29px)}
   #esp-panel .esp-camera button {font-size:clamp(10px,2.95cqw,12px);padding-inline:1px}
+  #esp-panel .esp-screen-tools button {padding-inline:.5em}
   #esp-panel .esp-camera :is(#esp-live,#esp-reset) {flex:1.28}
   #esp-panel :is(#esp-step,#esp-layout) {padding:.25em}
   #esp-panel .esp-inputs button {padding:.42em .6em}
@@ -219,7 +233,6 @@
   .esp-compose textarea {height:3.3em}
   #esp-key-panel {gap:4px}
   #esp-panel #esp-keys button {padding:.32em 0}
-  #esp-live-status {top:3px;left:3px;padding:2px 4px}
   #esp-sharpness {bottom:3px;padding:2px 4px}
 }
 @media (max-height:590px) {

@@ -1,3 +1,28 @@
+// Shared by the direct USB and webcam previews.
+export const CAMERA_FPS = 24;
+
+export function nextCameraRequest(due, started) {
+  const interval = 1000 / CAMERA_FPS;
+  // Keep the fractional deadline across timer rounding. After a missed
+  // interval, start a new cadence instead of catching up in a burst.
+  return (due > 0 && started - due < interval ? due : started) + interval;
+}
+
+// Count intervals between displayed frames, excluding startup and skipped frames.
+export function frameRateMeter(initial = '') {
+  let start, frames = 0, label = initial;
+  return (now = performance.now()) => {
+    if (start === undefined) start = now;
+    else frames++;
+    if (now - start >= 1000) {
+      label = (1000 * frames / (now - start)).toFixed(1) + ' fps';
+      frames = 0;
+      start = now;
+    }
+    return label;
+  };
+}
+
 // The UVC path needs camera permission, but no serial connection or microphone.
 const name = 'Pico Lab OV5640';
 const serialHint = 'With the latest Camera only firmware, choose Connect ESP32 → USB Serial Device, then Live video.';
@@ -18,7 +43,7 @@ async function openCamera(signal) {
     signal.throwIfAborted();
     const device = cameras.find(matches);
     if (!device && (attempt || cameras.every(camera => camera.label))) throw new Error(missing);
-    const video = { width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:15} };
+    const video = { width:{ideal:640}, height:{ideal:480}, frameRate:{ideal:CAMERA_FPS} };
     if (device?.deviceId) video.deviceId = {exact:device.deviceId};
     const stream = await media.getUserMedia({video, audio:false});
     const track = stream.getVideoTracks()[0];

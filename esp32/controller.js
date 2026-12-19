@@ -1,8 +1,9 @@
-import { BAUD_RATE, CameraSerial, isCameraPort, isNativePort } from './serial.js?v=s3-uvc-9';
+import { BAUD_RATE, CameraSerial, isCameraPort, isNativePort } from './serial.js?v=s3-screen-1';
 import { saveForReload, takeReloadSession, previouslySelectedPort } from './reconnect.js?v=s3-reload-1';
-import { Aim } from './aim.js?v=s3-uvc-1';
-import { playWebcam } from './webcam.js?v=s3-uvc-9';
-import { cameraCode } from './code-sheet.js?v=s3-uvc-9';
+import { Aim } from './aim.js?v=s3-screen-1';
+import { ScreenView } from './screen-view.js?v=screen-1';
+import { CAMERA_FPS, frameRateMeter, nextCameraRequest, playWebcam } from './webcam.js?v=s3-screen-1';
+import { cameraCode } from './code-sheet.js?v=s3-screen-1';
 import { keyboardPanel } from './keyboard-panel.js?v=s3-otg-1';
 import { focusAid } from './focus.js?v=s3-otg-1';
 
@@ -28,6 +29,8 @@ let live = false, freshFrame = false, frameRequest, frameTimer, statusPoll, typi
 const previewRestMs = 1000;
 let nextPreviewAt = 0;
 const cameraOnly = () => el('program').dataset.program === 'camera';
+const screenView = aim.screen = new ScreenView(document);
+screenView.enabled = cameraOnly();
 // UVC is the default. Only Connect ESP32 opts in to serial video.
 const webcamMode = () => cameraOnly() && !port;
 const serialCamera = () => isCameraPort(port?.getInfo());
@@ -39,12 +42,13 @@ const codeSheet = cameraCode({
   supported,
   stop: () => disconnect('Controller stopped. USB released.'),
   async run(app) {
+    const chapter = el('program').dataset.chapter;
     if (!port) {
       codeSheet.uploadResult('warning', 'Select your ESP32-S3 USB port to continue.');
       await choosePort(true);
       if (!port && !el('control').hidden) codeSheet.uploadResult('warning', el('status').textContent);
     }
-    if (port && !task) await uploadProgram(app);
+    if (port && !task && el('program').dataset.chapter === chapter) await uploadProgram(app);
   }
 });
 
@@ -56,11 +60,11 @@ function message(text, error = false) {
 function connectedHint() {
   if (serialCamera()) return cameraOnly()
     ? 'Direct USB video ready. Choose Live video or Capture. Disconnect to return to the webcam.'
-    : 'Select Camera only for serial video. ' + cameraUploadHint;
+    : 'Open Chapter 18 for USB camera video. ' + cameraUploadHint;
   if (!matchesProgram()) return cameraOnly()
-    ? 'The board is running iPhone controls. Upload Camera only to change programs.'
-    : 'The board is running Camera only. Select Camera only or upload iPhone controls.';
-  return cameraOnly() ? 'Older serial camera detected. Choose Upload for the 15 fps USB webcam firmware.' : state === 'READY' ? ready : pair;
+    ? 'The board is running Chapter 19. Open that chapter for iPhone controls, or upload Chapter 18 for the webcam.'
+    : 'Open Chapter 18 to use the webcam, or upload Chapter 19 for iPhone controls.';
+  return cameraOnly() ? 'Older serial camera detected. Choose Upload for the latest USB webcam firmware.' : state === 'READY' ? ready : pair;
 }
 
 function update() {
@@ -70,24 +74,29 @@ function update() {
   const photo = Boolean(aim.full);
   const info = port?.getInfo();
   const native = isNativePort(info), camera = isCameraPort(info);
-  el('iphone-mode').disabled = el('camera-only').disabled = busy;
+  el('auto').disabled = busy;
+  el('auto').setAttribute('aria-pressed',String(screenView.enabled));
+  el('unmirror').disabled = busy || !screenView.enabled;
+  el('unmirror').setAttribute('aria-pressed',String(screenView.enabled && screenView.unmirror));
+  el('screen-state').textContent = !screenView.enabled ? (aim.box ? 'Manual crop' : 'Full frame')
+    : screenView.projected ? 'Screen found' : !photo ? 'Auto detect' : live ? 'Searching…' : 'No screen';
+  el('image').classList.toggle('screen-fitted', !!screenView.projected);
   el('ble').hidden = el('phone-options').hidden = el('reset').hidden = only;
   el('camera-footer').hidden = !only;
   el('panel').classList.toggle('camera-only', only);
   const uvc = webcamMode();
   el('heading').textContent = only ? (state === 'CAMERA' ? 'USB camera' : 'USB webcam') : 'ESP32-S3 Controller';
   el('camera-format').textContent = camera
-    ? 'USB serial · 640 × 480 · target 15 fps. Capture pauses video and takes a 640 × 480 photo.'
+    ? `USB serial · 640 × 480 · target ${CAMERA_FPS} fps. Capture pauses video and takes a 640 × 480 photo.`
     : state === 'CAMERA'
     ? 'Serial preview · 320 × 240 at up to 1 fps. Capture takes a 1024 × 768 photo.'
-    : 'UVC · 640 × 480 · target 15 fps. Capture freezes one frame and stops video.';
+    : `UVC · 640 × 480 · target ${CAMERA_FPS} fps. Capture freezes one frame and stops video.`;
   el('check').title = only ? 'Check camera connection' : 'Check USB and iPhone pairing';
   upload.title = camera ? cameraUploadHint
     : 'Replace the board program with the bundled ' + (only ? 'Camera only' : 'iPhone controls') + ' firmware';
   el('save').disabled = !only || !photo || busy;
   if (only) {
-    const dimensions = photo ? [aim.full.width, aim.full.height] : [];
-    if (aim.turns % 2) dimensions.reverse();
+    const dimensions = [aim.photo.width, aim.photo.height];
     const model = uvc ? 'OV5640' : board?.sensorModel;
     el('size').textContent = photo ? dimensions.join(' × ') + (model ? ' · ' + model : '') : 'No image yet';
   }
@@ -114,14 +123,15 @@ function update() {
   const showGuide = !photo && !state && !webcam;
   el('photo').hidden = !showGuide;
   el('empty').hidden = photo || showGuide;
-  el('hint').textContent = live ? 'Waiting for the first frame…' : state && !matchesProgram() ? 'Select the matching program or upload.'
+  el('hint').textContent = live ? 'Waiting for the first frame…' : state && !matchesProgram() ? 'Open the matching chapter or upload.'
     : state ? 'Choose Live video or Capture.'
-    : 'Waiting for Chapter 18 firmware';
+    : 'Waiting for ESP32-S3 firmware';
   el('live').disabled = (!uvc && !matchesProgram()) || (!live && busy);
   el('live').textContent = live ? 'Pause' : 'Live video';
   el('live').setAttribute('aria-pressed', String(live));
   aim.liveClick = live && mouse && freshFrame && aim.pointer && aim.scale && !aim.measuring && !aim.inspecting ? clickLive : null;
-  aim.busy = only || busy || aim.inspecting || (live && (!freshFrame || (!!aim.box && !mouse)));
+  aim.busy = only || busy || aim.inspecting || (screenView.enabled && !aim.cropped) ||
+    (live && (!freshFrame || (aim.cropped && !mouse)));
   if (aim.busy) aim.start = null;
   el('image').classList.toggle('direct', !!aim.liveClick);
   el('image').setAttribute('aria-label', aim.inspecting ? 'Magnified centre. Click Focus again to exit.'
@@ -130,7 +140,7 @@ function update() {
     : 'Camera view. Drag to crop the screen or mark the pointer.');
   el('instruction').textContent = aim.inspecting ? 'Aim at small text. Adjust the camera distance for a higher score. Tap Focus again to exit.'
     : live && !freshFrame ? 'Waiting for the camera…'
-    : live && aim.box && !mouse ? 'Pair the iPhone to measure the pointer and click in the video.' : !photo && aim.box
+    : live && aim.cropped && !mouse ? 'Pair the iPhone to measure the pointer and click in the video.' : !photo && aim.box
     ? 'Capture again to use the same crop. Keep the camera and phone still.' : aim.instruction;
   el('scale').textContent = aim.scale ? aim.scale.toFixed(2) + ' px / count' : '';
   for (const button of [...arrows, el('click'), el('swipe'), el('step')]) button.disabled = busy || !mouse;
@@ -139,7 +149,7 @@ function update() {
   el('move').disabled = aim.busy || !mouse || !aim.pointer || !aim.scale || !aim.target;
   el('mark').hidden = !aim.pointer && !aim.measuring;
   el('mark').disabled = busy;
-  el('find').disabled = busy || live || !aim.box || !el('label').value.trim() || !el('pair').value;
+  el('find').disabled = busy || live || !aim.cropped || !el('label').value.trim() || !el('pair').value;
   el('pair').disabled = el('label').disabled = busy;
 }
 
@@ -223,7 +233,7 @@ async function handshake(check, mode = 'manual') {
     // and break the camera probe. Keep that closed port available to flash.
     if (mode !== 'manual') throw error;
     if (error.reconnect && port.connected !== false) {
-      message('No camera response. Check the selected board and choose Upload to install Chapter 18.');
+      message('No camera response. Check the selected board and choose Upload to install this chapter.');
       return;
     }
     throw new Error('Cannot open the programmer. Close other serial apps and reconnect the ESP32.');
@@ -235,9 +245,9 @@ async function handshake(check, mode = 'manual') {
       await current.close();
       check();
       board = null;
-      throw new Error('No Chapter 18 reply. Choose Connect ESP32 to check your board.');
+      throw new Error('No ESP32-S3 reply. Choose Connect ESP32 to check your board.');
     }
-    message('USB selected. Choose Upload to install the Chapter 18 firmware, or press RST and check with ↻.');
+    message('USB selected. Choose Upload to install this chapter’s firmware, or press RST and check with ↻.');
   } else {
     const tip = isNativePort(port.getInfo()) || serialCamera() ? '' : 'TTL preview. Upload the update and move this cable to OTG for faster video. ';
     await keyboard.poll(check);
@@ -342,7 +352,7 @@ function choosePort(forUpload = false) {
     if (id === 0x2e8a) throw new Error('You chose a Pico. Select the ESP32 USB programmer instead.');
     if (isCameraPort(info)) {
       if (forUpload) throw new Error(cameraUploadHint);
-      if (!cameraOnly()) throw new Error('Select Camera only for serial video. ' + cameraUploadHint);
+      if (!cameraOnly()) throw new Error('Open Chapter 18 for USB camera video. ' + cameraUploadHint);
     } else if (id === 0x303a && !isNativePort(info)) {
       throw new Error('Select Espressif USB JTAG/serial. Hold BOOT, tap RST and release BOOT to enter download mode.');
     }
@@ -404,7 +414,7 @@ function uploadProgram(app) {
     update();
     let verified = false;
     try {
-      const {flash} = await import('./flash.js?v=s3-uvc-9');
+      const {flash} = await import('./flash.js?v=s3-screen-1');
       check();
       await board?.close();
       check();
@@ -472,8 +482,11 @@ function stopLive() {
 }
 
 window.addEventListener('esp-program-change', () => {
-  stopLive();
+  pauseController();
+  if (task && !flashing) disconnect();
   aim.reset();
+  screenView.enabled = cameraOnly();
+  screenView.unmirror = true;
   el('pair').value = el('label').value = '';
   message(state ? connectedHint() : port ? 'USB selected. Choose Upload or check the connection.' : offline());
   update();
@@ -493,7 +506,8 @@ function startLive() {
   const badge = el('live-status');
   badge.hidden = false;
   badge.textContent = 'Starting…';
-  let previousFrameAt, dropped = 0;
+  const rate = frameRateMeter(vga ? '' : '1 fps max');
+  let dropped = 0;
   function schedule(delay) {
     if (session === streamId) frameTimer = setTimeout(next, delay);
   }
@@ -531,16 +545,12 @@ function startLive() {
         : (image.width === 320 && image.height === 240) || (image.width === 1024 && image.height === 768);
       if (!expected) {
         image.close();
-        throw new Error('Unexpected image size. Check the Chapter 18 firmware.');
+        throw new Error('Unexpected image size. Check the ESP32-S3 firmware.');
       }
-      const now = performance.now();
       dropped = 0;
-      const rate = previousFrameAt === undefined ? (vga ? '15 fps target' : '1 fps max')
-        : (1000 / (now - previousFrameAt)).toFixed(1) + ' fps';
-      previousFrameAt = now;
       const size = image.width + '×' + image.height;
       const info = el('stream-info');
-      badge.textContent = 'Live · ' + rate + ' · ' + size;
+      badge.textContent = rate() || 'Live';
       const requestMs = received - requested;
       info.textContent = (native ? 'Native USB (OTG) · ' : 'TTL · ') + size + ' · ' + (jpeg.size / 1024).toFixed(1) + ' KiB/frame · ' +
         Math.round(requestMs) + ' ms per request · ' + (jpeg.size / Math.max(1, requestMs)).toFixed(1) +
@@ -572,7 +582,7 @@ function startLive() {
       if (frameRequest === done) {
         // CDC keeps the sensor running. Space its requests start-to-start.
         // Legacy firmware needs a full second of rest after each transfer.
-        nextPreviewAt = vga ? requested + 1000 / 15 : performance.now() + previewRestMs;
+        nextPreviewAt = vga ? nextCameraRequest(nextPreviewAt, requested) : performance.now() + previewRestMs;
         frameRequest = undefined;
       }
       if (!betweenKeys) schedule(Math.max(0, Math.ceil(nextPreviewAt - performance.now())));
@@ -591,22 +601,15 @@ function startWebcam(still) {
   badge.title = '';
   message('Allow camera access and choose Pico Lab OV5640 if prompted.');
   update();
-  let sampleStart = performance.now(), frames = 0, rate = '';
+  const rate = frameRateMeter();
   playWebcam(session.signal, bitmap => {
     aim.setPhoto(bitmap, !still, true);
     if (still) {
       freezeWebcam();
       return;
     }
-    const now = performance.now();
-    if (!freshFrame) sampleStart = now;
-    else frames++;
-    if (now - sampleStart >= 1000) {
-      rate = (1000 * frames / (now - sampleStart)).toFixed(1) + ' fps · ';
-      frames = 0;
-      sampleStart = now;
-    }
-    badge.textContent = 'Live · ' + rate + bitmap.width + '×' + bitmap.height;
+    badge.textContent = rate() || 'Live';
+    badge.title = bitmap.width + '×' + bitmap.height;
     if (!freshFrame) {
       freshFrame = true;
       message('Pico Lab OV5640 · USB webcam. Choose Capture to keep a frame.');
@@ -642,7 +645,7 @@ async function capture(check) {
   const width = vga ? 640 : 1024, height = vga ? 480 : 768;
   if (image.width !== width || image.height !== height || !board) {
     image.close();
-    throw new Error(`Expected a ${width} × ${height} photo. Check the Chapter 18 firmware.`);
+    throw new Error(`Expected a ${width} × ${height} photo. Check the ESP32-S3 firmware.`);
   }
   check();
   aim.setPhoto(image, false, vga);
@@ -657,19 +660,19 @@ el('capture').onclick = () => {
   });
 };
 el('rotate').onclick = () => { aim.rotate(); update(); };
+el('auto').onclick = () => {
+  aim.setAutoCrop(!screenView.enabled);
+  update();
+};
+el('unmirror').onclick = () => {
+  screenView.unmirror = !screenView.unmirror;
+  aim.clearCrop();
+  update();
+};
 el('save').onclick = () => {
-  const bitmap = aim.full;
-  if (!cameraOnly() || !bitmap) return;
-  // Use native pixels. The display canvas may be scaled or magnified for focus.
-  const canvas = document.createElement('canvas');
-  const {width, height} = bitmap;
-  canvas.width = aim.turns % 2 ? height : width;
-  canvas.height = aim.turns % 2 ? width : height;
-  const ctx = canvas.getContext('2d');
-  ctx.translate(canvas.width / 2, canvas.height / 2);
-  ctx.rotate(aim.turns * Math.PI / 2);
-  ctx.drawImage(bitmap, -width / 2, -height / 2);
-  canvas.toBlob(blob => {
+  if (!cameraOnly() || !aim.full) return;
+  // Save the corrected pixels without the live badge or the focus zoom.
+  aim.photo.toBlob(blob => {
     if (!blob) return message('Cannot save this image. Capture again.', true);
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
@@ -678,7 +681,11 @@ el('save').onclick = () => {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }, 'image/jpeg', .95);
 };
-el('reset').onclick = () => { aim.clearCrop(); update(); };
+el('reset').onclick = () => {
+  if (screenView.enabled) aim.setAutoCrop(false);
+  else aim.clearCrop();
+  update();
+};
 el('mark').onclick = clearPoints;
 
 async function move(check, dx, dy, measure = false) {

@@ -24,7 +24,9 @@ function localFiles(t, corrupt) {
 
 test('Camera only verifies its own image with the same three startup regions', async t => {
   const requests = localFiles(t);
-  await verifyFirmware(undefined, undefined, 'camera');
+  const status = [];
+  await verifyFirmware((pct, msg) => status.push(msg), undefined, 'camera');
+  assert.match(status[0], /Chapter 18 .*N16R8 .*OV5640/);
   const expected = [...files.slice(0, 3), 'camera-only.bin'].map(f => asset(f).pathname);
   assert.deepEqual(requests.sort(), expected.sort());
 });
@@ -207,6 +209,7 @@ test('Check verifies all four S3 assets with no serial device', async t => {
   assert.equal(await verifyFirmware((pct, msg) => status.push([pct, msg])), undefined);
   assert.deepEqual(requests, files.map(file => asset(file).pathname));
   assert.equal(status[0][0], 0);
+  assert.match(status[0][1], /Chapter 19 .*N16R8 .*OV5640/);
   assert.equal(status.at(-1)[0], 100);
   assert.match(status.at(-1)[1], /SHA-256/);
 });

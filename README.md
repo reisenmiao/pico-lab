@@ -81,47 +81,33 @@ sketch, rebuild `simulator/lock.wasm` with `python simulator/build.py`
 and Zig 0.13.0 on PATH. The test checks that Original and R2 continue to
 share program logic.
 
-## Chapter 18 · ESP32-S3-CAM iPhone mouse and keyboard
+## Chapters 18 and 19 · ESP32-S3-CAM N16R8 + OV5640
 
-[Open the chapter](https://reisenmiao.github.io/pico-lab/?project=18) or
-[download the kit](assets/arduino/esp32/Project_18_Kit.zip).
-Face the lens of the [ESP32-S3-CAM N16R8](https://reisenmiao.github.io/pico-lab/?project=18&sheet=circuit)
-toward you with USB at the bottom. Connect **OTG on the left below RST**
-to your computer with one USB-C data cable. Leave TTL empty. In desktop Chrome or Edge, open
-[Controller](https://reisenmiao.github.io/pico-lab/?project=18&sheet=controller)
-and choose **Connect ESP32**. Select **Espressif USB JTAG/serial**.
-If the port is missing, hold BOOT, tap RST and release BOOT, then reconnect.
-**Upload** installs the [bundled firmware](esp32/README.md). Keep the
-same cable in OTG after verification and reconnect if prompted. Look for
-**OTG ready**. The right TTL socket is available for recovery uploads.
-The check mark in **Code** verifies these firmware files on GitHub Pages.
-Use Arduino IDE with ESP32 core 2.0.17 to upload your own edits.
+Both lessons use the [same diymore board](assets/circuits/ESP32-S3-USB.png).
+With the lens facing you and both sockets at the bottom, connect one USB-C
+data cable to **OTG on the left below RST**. Leave the right TTL socket empty.
 
-The current firmware runs the OV2640 only for requested captures and stops
-its clock before sending each JPEG. Pausing leaves the sensor powered.
-If the camera or board gets unusually hot, disconnect it safely and have
-it inspected or replaced before further use.
+| Lesson | Controller | Download |
+| --- | --- | --- |
+| [18 · USB camera](https://reisenmiao.github.io/pico-lab/?project=18) | UVC or direct USB video, phone detection and JPEG capture | [Camera kit](assets/arduino/esp32/Project_18_Kit.zip) |
+| [19 · iPhone mouse and keyboard](https://reisenmiao.github.io/pico-lab/?project=19) | Bluetooth mouse and keyboard, camera-assisted pointing, [practice targets](https://reisenmiao.github.io/pico-lab/?project=19&sheet=practice) and optional AI | [iPhone kit](assets/arduino/esp32/Project_19_Kit.zip) |
 
-Start **Live video** to position the camera before pairing. Choose **Pause**
-to aim or **Capture** for a full-resolution still. Pair Pico Lab Mouse in
-iPhone AssistiveTouch and open the [Practice sheet](https://reisenmiao.github.io/pico-lab/?project=18&sheet=practice).
-**Focus** magnifies the centre and shows a sharpness score. Adjust camera
-distance while looking at the same text. Exit Focus, rotate the live video
-upright, then drag across the screen to crop it.
-Mark the iPhone pointer, choose **Measure** and mark its new position.
-Tap the video to move and click immediately. If the pointer drifts, use
-**Mark pointer again**. The Live badge shows measured fps for
-320 x 240 previews over native USB. For optional AI targeting,
-run [the vision helper](assets/arduino/esp32/README.md) on your
-computer. The API key stays out of the web page.
+Selecting a chapter changes the workspace. **Upload** replaces the board program
+with that chapter's firmware. Close webcam apps, hold BOOT, tap RST and release
+BOOT. In desktop Chrome or Edge, choose **Connect ESP32** and select **Espressif
+USB JTAG/serial**. Keep the cable connected through verification. The check mark
+on **Code** verifies bundled firmware on GitHub Pages. Use Arduino IDE with
+ESP32 core 2.0.17 to compile edits.
 
-**Keyboard** uses the same Bluetooth device. Upload the updated firmware
-once. If necessary, forget Pico Lab Mouse on the iPhone and pair it again.
-Select a text field on the phone, match the US or German layout, then
-choose **Send text**. Use **Stop** to interrupt a transfer.
+In Chapter 18, choose **Live video** and allow access to **Pico Lab OV5640**.
+In Chapter 19, pair **Pico Lab Mouse** in iPhone AssistiveTouch. Mark the pointer,
+choose **Measure** and mark its new position before clicking on the live video.
 
-Run `node --test esp32/aim.test.mjs esp32/flash.test.mjs esp32/serial.test.mjs esp32/keyboard.test.mjs`
-to test the flasher, key mapping and controller protocol with simulated USB devices.
+**Auto crop** starts on in Chapter 18 and is optional in Chapter 19. Keep all four
+lit edges in view. The browser aligns the phone using the notch and corrects
+perspective. Toggle **Unmirror** if text reads backwards or use **Rotate**
+if the notch is hidden. Detection runs locally. See the [firmware guide](esp32/README.md)
+for build instructions and offline tests.
 
 ## Checking the compiler
 

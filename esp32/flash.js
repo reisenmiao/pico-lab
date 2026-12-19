@@ -1,5 +1,5 @@
 import { ESPLoader, Transport, ESPRESSIF_VID } from './vendor/esptool-js-0.7.1.js';
-import { isNativePort } from './serial.js?v=s3-uvc-9';
+import { isNativePort } from './serial.js?v=s3-screen-1';
 
 function usbDisconnected() {
   return new Error('USB Serial/JTAG disconnected. Wait for the port to return, then reconnect and retry Upload.');
@@ -26,13 +26,13 @@ const startupImages = [
 ];
 const bundledApp = {
   file: 's3/camera-mouse.bin', address: 0x10000,
-  sha256: '6f50e63653010a4987d6c6ddb8728480aa5ab55228bf674af302ea63eb8136c2',
-  md5: '504da32da8a39449d7a5a0dfb5218301'
+  sha256: '3df29d874cb6fe90cfa1033e421f50a9dea015384008bd9d405758de24bc28d4',
+  md5: 'de505b5cf4ae8aaec79714603e444bff'
 };
 const cameraApp = {
   file: 's3/camera-only.bin', address: 0x10000,
-  sha256: 'b1062cbc9e558b1ac9d2b0d04955eae9fb0eb850a6b8d7b6c6fa88bdfe11fc7c',
-  md5: 'ba931b29c60d0b5482e19e258ada8398'
+  sha256: '81f42788692e82203e2d525e82a6d656dce50b4072389574262c5b94c6bd8124',
+  md5: '5cc565677151f4d3b5fcf69c916d986c'
 };
 const appPartitionSize = 3 * 1024 * 1024;
 
@@ -57,7 +57,7 @@ function compiledImage(result) {
   const data = new Uint8Array(binary.length);
   for (let i = 0; i < data.length; i++) data[i] = binary.charCodeAt(i);
   // The bootloader has the same S3 chip ID. Require the application
-  // descriptor from the Chapter 18 compiler as well.
+  // descriptor from the local ESP32-S3 compiler as well.
   const header = new DataView(data.buffer);
   if (data.length < 64 || data.length % 16 || data[0] !== 0xe9 ||
       header.getUint16(12, true) !== 9 || header.getUint32(32, true) !== 0xabcd5432) {
@@ -82,7 +82,7 @@ async function loadImage({ file, address, sha256, md5, data }) {
 
 async function loadFirmware(progress, app, program) {
   if (program !== 'camera' && program !== 'iphone') throw new Error('Unknown ESP32-S3 program.');
-  progress(0, 'Checking the Chapter 18 firmware for ESP32-S3-CAM N16R8…');
+  progress(0, `Checking the Chapter ${program === 'camera' ? 18 : 19} firmware for ESP32-S3-CAM N16R8 + OV5640…`);
   const bundled = program === 'camera' ? cameraApp : bundledApp;
   const application = app === undefined ? bundled : compiledImage(app);
   return Promise.all([...startupImages, application].map(loadImage));
@@ -228,7 +228,7 @@ async function prepareNative(loader) {
  * @param {'iphone'|'camera'} [program] Bundled application to install.
  */
 export async function flash(port, progress = () => {}, board = 's3', app, program = 'iphone') {
-  if (board !== 's3') throw new Error('Chapter 18 supports only the ESP32-S3-CAM N16R8.');
+  if (board !== 's3') throw new Error('These chapters support only the ESP32-S3-CAM N16R8 with OV5640.');
   if (port.readable || port.writable) throw new Error('Close the serial connection before uploading.');
   const info = port.getInfo();
   if (info.usbVendorId === 0x2e8a) throw new Error('Pico selected. Select the ESP32-S3-CAM instead.');

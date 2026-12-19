@@ -15,7 +15,7 @@ export class Aim {
     };
     canvas.onpointermove = e => {
       if (!this.start || e.pointerId !== this.press.id) return;
-      if (!this.box) {
+      if (!this.cropped) {
         this.end = this.point(e);
         this.draw(this.end);
       } else if (this.dragged(e)) this.start = null;
@@ -29,7 +29,7 @@ export class Aim {
       if (!this.start || e.pointerId !== this.press.id) return;
       const start = this.start;
       this.start = null;
-      if (this.box) {
+      if (this.cropped) {
         const r = canvas.getBoundingClientRect();
         if (this.dragged(e) || e.button !== 0 || e.clientX < r.left || e.clientX >= r.right ||
             e.clientY < r.top || e.clientY >= r.bottom) return;
@@ -49,6 +49,7 @@ export class Aim {
   }
 
   clearPhoto() {
+    this.screen?.reset();
     this.full?.close();
     this.full = null;
     this.start = this.measuring = this.pointer = this.target = null;
@@ -68,24 +69,47 @@ export class Aim {
     this.clearCrop();
   }
 
+  get cropped() {
+    return !!(this.box || this.screen?.projected);
+  }
+
+  setAutoCrop(enabled) {
+    this.screen.enabled = enabled;
+    this.screen.reset();
+    this.turns = 0;
+    if (this.full) this.screen.render(this.full, false);
+    this.clearCrop();
+  }
+
   setPhoto(bitmap, live = false, nativeSize = false) {
+    const previous = this.screen?.size;
     this.full?.close();
     this.full = bitmap;
     this.nativeSize = nativeSize;
     this.canvas.hidden = false;
+    this.screen?.render(bitmap, live);
+    const changed = previous !== this.screen?.size;
+    if (changed) {
+      this.scale = this.measuring = this.pointer = this.target = this.start = null;
+      this.note = '';
+    }
     if (!live) {
       this.pointer = this.start = this.target = null;
       this.note = '';
     }
     this.frame();
+    if (changed) this.update();
   }
 
   frame() {
     const {full, photo, turns} = this;
     // Keep phone calibration at 1024×768. A standalone USB webcam uses
     // its actual pixels for display, focus measurement and rotation.
-    const sw = this.nativeSize && full ? full.width : 1024;
-    const sh = this.nativeSize && full ? full.height : 768;
+    const fitted = this.screen?.projected;
+    const source = fitted || full;
+    const [sw,sh] = fitted && !this.nativeSize
+      ? this.screen.size.map(value => Math.round(value * 1024 / this.screen.small.canvas.width))
+      : this.nativeSize && full ? [source.width, source.height] : [1024,768];
     const w = turns % 2 ? sh : sw, h = turns % 2 ? sw : sh;
     const {x, y, width, height} = this.box || {x: 0, y: 0, width: w, height: h};
     // Resizing reallocates both backing stores. Reuse them between live frames.
@@ -94,12 +118,14 @@ export class Aim {
       if (layer.height !== height) layer.height = height;
     }
     if (!full) return;
+    if (fitted) this.canvas.style?.setProperty('--screen-aspect', String(width / height));
     const ctx = photo.getContext('2d');
     ctx.setTransform(1, 0, 0, 1, w/2 - x, h/2 - y);
     ctx.rotate(turns * Math.PI/2);
+    if (fitted && this.screen.unmirror) ctx.scale(-1, 1);
     // Keep the preview and full-resolution captures in one coordinate system.
-    ctx.drawImage(full, -sw/2, -sh/2, sw, sh);
-    this.draw(this.start && !this.box ? this.end : null);
+    ctx.drawImage(source, -sw/2, -sh/2, sw, sh);
+    this.draw(this.start && !this.cropped ? this.end : null);
   }
 
   point(event) {
@@ -141,7 +167,7 @@ export class Aim {
 
   select(a, b) {
     this.note = '';
-    if (!this.box) {
+    if (!this.cropped) {
       const width = Math.abs(b.x-a.x)+1, height = Math.abs(b.y-a.y)+1;
       if (Math.min(width,height) < 70) {
         this.note = 'Drag between opposite corners of the phone screen to crop it.';
@@ -177,8 +203,11 @@ export class Aim {
 
   get instruction() {
     if (this.note) return this.note;
-    if (!this.full) return 'Choose Live video, then drag across the iPhone screen to crop it.';
-    if (!this.box) return 'Rotate until upright. Drag across the phone display to crop it.';
+    if (!this.full) return this.screen?.enabled
+      ? 'Choose Live video and keep the whole lit screen in view.'
+      : 'Choose Live video, then use Auto crop or drag across the iPhone screen.';
+    if (this.screen?.enabled && !this.cropped) return 'Keep the lit screen in view or turn off Auto crop to crop manually.';
+    if (!this.cropped) return 'Rotate until upright. Drag across the phone display to crop it.';
     if (this.measuring) return 'Mark the new centre of the grey iPhone pointer.';
     if (!this.pointer) return 'Mark the grey iPhone pointer. Use an arrow to reveal it if hidden.';
     if (!this.scale) return 'Choose Measure. The pointer will move sideways.';

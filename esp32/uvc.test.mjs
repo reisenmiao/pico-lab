@@ -41,7 +41,7 @@ test('Camera only exposes one UVC 1.1 VGA MJPEG mode over full-speed bulk', asyn
   assert.equal(frame.readUInt16LE(7), 480);
   assert.equal(frame.readUInt32LE(17), 640 * 480 * 2);
   assert.equal(frame[25], 1);
-  assert.equal(frame.readUInt32LE(21), Math.floor(10000000 / 15));
+  assert.equal(frame.readUInt32LE(21), Math.floor(10000000 / 24));
   assert.equal(frame.readUInt32LE(26), frame.readUInt32LE(21));
   assert.equal(stream[6], 0x83);
   assert.deepEqual([...next(5, 7)], [7, 5, 0x83, 2, 64, 0, 0]);

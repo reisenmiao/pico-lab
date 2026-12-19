@@ -1,4 +1,4 @@
-// Both Chapter 18 sketches send ASCII lines except for the exact number
+// Both ESP32-S3 sketches send ASCII lines except for the exact number
 // of raw bytes following a JPEG header. The caller owns the port chooser.
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -147,7 +147,7 @@ export class CameraSerial {
       await this.#mouse('SWIPE_UP');
     } catch (error) {
       if (error instanceof BoardError && error.message === 'Bad command') {
-        throw new Error('Swipe up needs the latest Chapter 18 firmware. Use Upload only on a working board.');
+        throw new Error('Swipe up needs the latest Chapter 19 firmware. Use Upload only on a working board.');
       }
       throw error;
     }
@@ -161,7 +161,7 @@ export class CameraSerial {
   async #request(command, probe = 0, poll = false) {
     if (!this.#writer || this.#closing || this.#failed) throw reconnect('ESP32-CAM connection closed.');
     if (this.#busy) throw new Error('Wait for the current board command to finish.');
-    if (command !== 'HELLO' && !this.#identified) throw new Error('Check the Chapter 18 upload first.');
+    if (command !== 'HELLO' && !this.#identified) throw new Error('Check the ESP32-S3 upload first.');
     // Key codes reveal the typed text. Keep both directions private, even
     // when an older or unexpected sketch echoes a command in an error.
     const keyboard = command === 'KBD' || command.startsWith('KEY ');

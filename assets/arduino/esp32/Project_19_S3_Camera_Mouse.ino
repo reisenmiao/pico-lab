@@ -1,4 +1,4 @@
-// Pico Lab 18 | ESP32-S3-CAM N16R8 + OV5640 | Arduino ESP32 2.0.17
+// Pico Lab 19 | iPhone controls | ESP32-S3-CAM N16R8 + OV5640 | Arduino ESP32 2.0.17
 // ESP32S3 Dev Module, 16 MB flash, QIO 80 MHz, 16M Flash (3MB APP/9.9MB FATFS),
 // OPI PSRAM, Hardware CDC and JTAG, USB CDC On Boot enabled, Core Debug Level None.
 // Connect the left USB-C port marked OTG. One BLE device provides mouse and keyboard.
@@ -32,7 +32,6 @@ volatile bool connected = false, advertiseAgain = false;
 constexpr uint8_t cameraClockPin = 15;  // XCLK on the ESP32-S3-EYE pin map.
 constexpr uint32_t cameraRestMs = 1000;
 bool cameraReady = false, cameraFault = false;
-bool ov5640 = false;
 uint32_t cameraStoppedMs = 0;
 
 // HID report 1 contains three button bits, five padding bits and two signed
@@ -150,18 +149,18 @@ bool startCamera() {
   c.grab_mode = CAMERA_GRAB_WHEN_EMPTY;
   if (esp_camera_init(&c) != ESP_OK) return false;
   sensor_t* sensor = esp_camera_sensor_get();
-  if (!sensor) return false;
-  ov5640 = sensor->id.PID == OV5640_PID;
+  if (!sensor || sensor->id.PID != OV5640_PID) {
+    esp_camera_deinit();
+    return false;
+  }
   return true;
 }
 
-// The driver probes the fitted module. Only the OV5640 uses this register
-// here. Change just SYSTEM_CTRL0 bit 6 (software sleep), never bit 7 (reset).
+// Change only OV5640 SYSTEM_CTRL0 bit 6 (software sleep), never bit 7 (reset).
 // SCCB needs the camera clock running on both sides of the sleep interval.
 bool setCameraSleep(bool asleep) {
-  if (!ov5640) return true;
   sensor_t* sensor = esp_camera_sensor_get();
-  if (!sensor || !sensor->set_reg ||
+  if (!sensor || sensor->id.PID != OV5640_PID || !sensor->set_reg ||
       sensor->set_reg(sensor, 0x3008, 0x40, asleep ? 0x40 : 0) != 0) {
     cameraFault = true;  // Keep the clock low and reject further captures.
     return false;
@@ -280,7 +279,7 @@ void sendPhoto(bool preview) {
   if (!usbPresent()) return;
   const bool coldStart = !cameraReady;
   if (!wakeCamera()) {
-    reply("ERR Camera unavailable. Disconnect and check the module and PSRAM.\n");
+    reply("ERR Camera unavailable. Disconnect and check the OV5640 and OPI PSRAM.\n");
     return;
   }
   static framesize_t activeSize = FRAMESIZE_XGA;
@@ -422,6 +421,7 @@ bool parseAxis(const char*& p, int& value) {
 
 void command(const char* line) {
   if (!strcmp(line, "HELLO")) {
+    // Keep the CAM18 wire identifier for existing web and desktop clients.
     reply(mouseReady() ? "CAM18 1 READY\n" : "CAM18 1 WAIT\n");
     return;
   }

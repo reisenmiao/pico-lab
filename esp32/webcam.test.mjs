@@ -1,10 +1,35 @@
 // node --test pico-course/esp32/webcam.test.mjs
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {playWebcam} from './webcam.js';
+import {CAMERA_FPS, frameRateMeter, nextCameraRequest, playWebcam} from './webcam.js';
 
 const camera = {kind:'videoinput', label:'Pico Lab OV5640', deviceId:'s3'};
 const laptop = {kind:'videoinput', label:'Integrated Camera', deviceId:'built-in'};
+
+test('direct USB targets 24 fps without accumulating timer rounding or replaying missed requests', () => {
+  assert.equal(CAMERA_FPS, 24);
+  let due = 0, started = 100;
+  for (let i = 0; i < 240; i++) {
+    due = nextCameraRequest(due, started);
+    started = Math.ceil(due);
+  }
+  assert.ok(Math.abs(due - 10100) < 0.001);
+  const delayed = due + 300;
+  assert.equal(nextCameraRequest(due, delayed), delayed + 1000 / CAMERA_FPS);
+});
+
+test('the preview badge measures displayed frames over a second and resets per session', () => {
+  const rate = frameRateMeter();
+  for (let i = 0; i < 24; i++) assert.equal(rate(Math.round(i * 1000 / 24)), '');
+  assert.equal(rate(1000), '24.0 fps');
+  assert.equal(rate(1040), '24.0 fps');
+  assert.equal(rate(1700), '24.0 fps');
+  assert.equal(rate(2000), '3.0 fps');
+  assert.equal(frameRateMeter()(5000), '');
+  const legacy = frameRateMeter('1 fps max');
+  assert.equal(legacy(0), '1 fps max');
+  assert.equal(legacy(1100), '0.9 fps');
+});
 
 function fixture(t) {
   const session = new AbortController();
@@ -30,7 +55,7 @@ function fixture(t) {
     enumerateDevices:async () => [laptop, camera],
     getUserMedia:async ({audio, video}) => {
       assert.equal(audio, false);
-      assert.equal(video.frameRate.ideal, 15);
+      assert.deepEqual(video.frameRate, {ideal:CAMERA_FPS});
       requests.push(video.deviceId?.exact);
       return stream(video.deviceId?.exact === camera.deviceId ? camera : laptop);
     }
